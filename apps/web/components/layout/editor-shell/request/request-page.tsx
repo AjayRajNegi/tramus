@@ -66,7 +66,7 @@ export function RequestPane() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea className="min-h-0 flex-1 px-5">
           <TabsContent value="params">
             <KeyValueEditor
               onChange={(rows) => {
