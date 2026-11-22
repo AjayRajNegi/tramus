@@ -1,0 +1,52 @@
+# Git
+.git
+.github
+
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs
+.next
+dist
+build
+*.tsbuildinfo
+
+# Turbo
+.turbo
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Test
+coverage
+.nyc_output
+
+# Misc
+*.pem
+.vercel
+.netlify
+
+# Docker
+Dockerfile*
+docker-compose*
+.dockerignore

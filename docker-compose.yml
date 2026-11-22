@@ -1,0 +1,53 @@
+services:
+  # PostgreSQL database for Prisma
+  postgres:
+    image: postgres:17-alpine
+    container_name: tradamus-postgres
+    environment:
+      POSTGRES_USER: tradamus
+      POSTGRES_PASSWORD: tradamus
+      POSTGRES_DB: tradamus
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradamus -d tradamus"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Next.js Frontend
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: tradamus-web
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://tradamus:tradamus@postgres:5432/tradamus?schema=public
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Express API (test-server)
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: tradamus-api
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://tradamus:tradamus@postgres:5432/tradamus?schema=public
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
