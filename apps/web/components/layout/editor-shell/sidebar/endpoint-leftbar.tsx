@@ -84,7 +84,7 @@ export function EndpointLeftbar() {
   );
 
   return (
-    <Sidebar className="h-[calc(100svh-40px)] border-none" collapsible="icon">
+    <Sidebar className="h-[calc(100svh-40px)] border-none" collapsible="offcanvas">
       <SidebarContent>
         {/* Scenarios */}
         <SidebarGroup>
