@@ -1,53 +1,51 @@
 services:
-  # PostgreSQL database for Prisma
-  postgres:
+  db:
     image: postgres:17-alpine
-    container_name: tradamus-postgres
     environment:
-      POSTGRES_USER: tradamus
-      POSTGRES_PASSWORD: tradamus
-      POSTGRES_DB: tradamus
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+      POSTGRES_USER: tramus
+      POSTGRES_PASSWORD: tramus
+      POSTGRES_DB: tramus
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tradamus -d tradamus"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+      test: ["CMD-SHELL", "pg_isready -U tramus -d tramus"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
-  # Next.js Frontend
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://tramus:tramus@db:5432/tramus
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   web:
     build:
       context: .
-      dockerfile: Dockerfile.web
-    container_name: tradamus-web
+      dockerfile: apps/web/Dockerfile
+      target: runner
+      args:
+        NEXT_PUBLIC_APP_URL: http://localhost:3000
     environment:
-      - NODE_ENV=production
-      - DATABASE_URL=postgresql://tradamus:tradamus@postgres:5432/tradamus?schema=public
-    ports:
-      - "3000:3000"
+      DATABASE_URL: postgresql://tramus:tramus@db:5432/tramus
+    ports: ["3000:3000"]
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
-    restart: unless-stopped
+      migrate:
+        condition: service_completed_successfully
 
-  # Express API (test-server)
-  api:
+  test-server:
     build:
       context: .
-      dockerfile: Dockerfile.api
-    container_name: tradamus-api
-    environment:
-      - NODE_ENV=production
-      - DATABASE_URL=postgresql://tradamus:tradamus@postgres:5432/tradamus?schema=public
-    ports:
-      - "8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: unless-stopped
+      dockerfile: apps/test-server/Dockerfile
+    ports: ["8080:8080"]
 
 volumes:
-  postgres_data:
+  pgdata:
