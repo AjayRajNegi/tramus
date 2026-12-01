@@ -6,7 +6,7 @@ COPY . .
 RUN bunx turbo@^2.10.13 prune test-server --docker
 
 FROM base AS runner
-ENV NODE_ENV=production PORT=4000
+ENV NODE_ENV=production PORT=8080
 COPY --from=pruner /app/out/json/ .
 COPY --from=pruner /app/out/bun.lock ./bun.lock
 RUN bun install --frozen-lockfile --production
