@@ -119,6 +119,7 @@ export type KeyValue = {
   key: string;
   value: string;
   enabled: boolean;
+  description?: string;
 };
 
 export type BodyType = "none" | "json" | "form" | "raw" | "file" | "formdata";
@@ -139,8 +140,12 @@ export type FormDataRow = {
   files: FileValue[];
 };
 
+/** Language of a raw body: sets Content-Type and editor highlighting. */
+export type RawLanguage = "text" | "xml" | "html" | "javascript" | "graphql";
+
 export type RequestBody = {
   type: BodyType;
+  rawLanguage?: RawLanguage;
   json: string;
   raw: string;
   form: KeyValue[];
@@ -148,17 +153,32 @@ export type RequestBody = {
   formData: FormDataRow[];
 };
 
-export type AuthType = "none" | "bearer" | "basic";
+export type AuthType = "none" | "inherit" | "bearer" | "basic" | "apikey";
 
 export type Authorization = {
   type: AuthType;
   token: string;
   username: string;
   password: string;
+  apiKeyName?: string;
+  apiKeyValue?: string;
+  apiKeyIn?: "header" | "query";
 };
 
+export const HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+] as const;
+
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+
 export type EndpointDraft = {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method: HttpMethod;
   path: string;
   headers: KeyValue[];
   params: KeyValue[];

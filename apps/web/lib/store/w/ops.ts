@@ -3,6 +3,7 @@ import {
   revokeResponseUrl,
   stripFileContents,
 } from "./helpers";
+import type { Authorization } from "./tab.store.types";
 import type {
   DraftSeed,
   EndpointId,
@@ -26,8 +27,10 @@ export function createWorkspaceData(
   createdAt = Date.now(),
 ): Workspace {
   return {
+    activeEnvironmentId: null,
     activeScenarioId: MAIN_SCENARIO_ID,
     activeTabId: "tab1",
+    authorization: emptyAuthorization(),
     createdAt,
     drafts: {
       tab1: {
@@ -101,6 +104,7 @@ export function createWorkspaceData(
         name: "tab1",
       },
     },
+    environments: {},
     id,
     name,
     nodes: {},
@@ -124,6 +128,26 @@ export function createWorkspaceData(
       },
     ],
   };
+}
+
+const emptyAuthorization = (): Authorization => ({
+  password: "",
+  token: "",
+  type: "none",
+  username: "",
+});
+
+/**
+ * Fill in fields added after a workspace was persisted, so older saved data
+ * keeps loading. Mutates in place.
+ */
+export function upgradeWorkspace(w: Workspace): void {
+  w.environments ??= {};
+  if (w.activeEnvironmentId === undefined) w.activeEnvironmentId = null;
+  if (w.activeEnvironmentId && !w.environments[w.activeEnvironmentId]) {
+    w.activeEnvironmentId = null;
+  }
+  w.authorization ??= emptyAuthorization();
 }
 
 export function requireWs(s: WorkspaceStore, id: WorkspaceId): Workspace {

@@ -6,12 +6,12 @@ import {
   type TramusRequest,
   type TramusResult,
 } from "@tramus/protocol";
-import { buildAuthorizationHeader } from "@/components/layout/editor-shell/request/auth-editor";
 import { isExtensionInstalled } from "@/lib/extension";
 import { sendViaExtension } from "@/lib/extension/client";
 import { buildMultipart } from "@/lib/helper/build-multipart";
-import { buildUrl } from "@/lib/store/w/helpers";
 import type { EndpointDraft } from "@/lib/store/w/tab.store.types";
+import { prepareRequest } from "./prepare";
+import { resolveDraft, type VariableContext } from "./variables";
 
 const MAX_RESPONSE_SIZE = MAX_RESPONSE_BYTES;
 
@@ -74,75 +74,42 @@ async function readBodyWithLimit(
   return { buffer: combined.buffer, truncated };
 }
 
-function toTramusRequest(draft: EndpointDraft): TramusRequest {
-  let headers: [string, string][] = [];
-
-  for (const h of draft.headers) {
-    if (h.enabled && h.key.trim() !== "") {
-      headers.push([h.key.trim(), h.value]);
-    }
-  }
-
-  const authHeader = buildAuthorizationHeader(draft.authorization);
-  if (authHeader) {
-    headers = headers.filter(([k]) => k.toLowerCase() !== "authorization");
-    headers.push(["Authorization", authHeader]);
-  }
+/**
+ * Build the wire request for a draft. Pass `ctx` to resolve {{variables}} and
+ * "inherit" auth first. Throws on an invalid URL.
+ */
+function toTramusRequest(
+  draft: EndpointDraft,
+  ctx?: VariableContext,
+): TramusRequest {
+  const prepared = prepareRequest(ctx ? resolveDraft(draft, ctx) : draft);
+  const headers = [...prepared.headers];
 
   let body: string | undefined;
   let bodyBase64: string | undefined;
-  if (draft.body.type === "json" && draft.body.json.trim()) {
-    body = draft.body.json;
-    if (!headers.some(([k]) => k.toLowerCase() === "content-type")) {
-      headers.push(["Content-Type", "application/json"]);
-    }
-  } else if (draft.body.type === "raw" && draft.body.raw.trim()) {
-    body = draft.body.raw;
-  } else if (draft.body.type === "form") {
-    const formData = new URLSearchParams();
-    for (const f of draft.body.form) {
-      if (f.enabled && f.key.trim() !== "") {
-        formData.append(f.key.trim(), f.value);
-      }
-    }
-    body = formData.toString() || undefined;
-    if (body && !headers.some(([k]) => k.toLowerCase() === "content-type")) {
-      headers.push(["Content-Type", "application/x-www-form-urlencoded"]);
-    }
-  } else if (draft.body.type === "file" && draft.body.file) {
-    bodyBase64 = draft.body.file.base64;
-    if (!headers.some(([k]) => k.toLowerCase() === "content-type")) {
-      headers.push([
-        "Content-Type",
-        draft.body.file.type || "application/octet-stream",
-      ]);
-    }
-  } else if (draft.body.type === "formdata") {
-    const multipart = buildMultipart(draft.body.formData ?? []);
-
+  const pb = prepared.body;
+  if (pb.kind === "text") {
+    body = pb.text;
+  } else if (pb.kind === "file") {
+    bodyBase64 = pb.file.base64;
+  } else if (pb.kind === "formdata") {
+    const multipart = buildMultipart(pb.rows);
     if (multipart) {
       bodyBase64 = multipart.base64;
-      headers = headers.filter(([k]) => k.toLowerCase() !== "content-type");
-      headers.push(["Content-Type", multipart.contentType]);
+      const withoutType = headers.filter(
+        ([k]) => k.toLowerCase() !== "content-type",
+      );
+      headers.length = 0;
+      headers.push(...withoutType, ["Content-Type", multipart.contentType]);
     }
   }
-
-  if (["GET", "HEAD"].includes(draft.method.toUpperCase())) {
-    body = undefined;
-    bodyBase64 = undefined;
-  }
-
-  // The params table is the source of truth for the query string. draft.url
-  // already carries it, so rebuild rather than append (which sent every
-  // param twice).
-  const url = new URL(buildUrl(draft.url, draft.params));
 
   return {
     body,
     bodyBase64,
     headers,
-    method: draft.method,
-    url: url.toString(),
+    method: prepared.method,
+    url: prepared.url,
   };
 }
 

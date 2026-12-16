@@ -1,21 +1,25 @@
-import { formatLimit, MAX_REQUEST_FILE_BYTES } from "@tramus/protocol";
-import type { FileValue, FormDataRow } from "@/lib/store/w/tab.store.types";
+"use client";
+
+import { MAX_REQUEST_FILE_BYTES } from "@tramus/protocol";
+import { FileIcon, Trash2, XIcon } from "lucide-react";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { formatBytes, readFileValue, sizeError } from "@/lib/request/files";
+import type { FormDataRow } from "@/lib/store/w/tab.store.types";
 import { cn } from "@/lib/utils";
+import { FileDrop } from "./file-drop";
+import { VariableInput } from "./variable-input";
 
-const MAX_TOTAL_SIZE = MAX_REQUEST_FILE_BYTES;
+const GRID =
+  "grid grid-cols-[2.5rem_minmax(0,1fr)_5.5rem_minmax(0,2fr)_2.75rem] divide-x divide-accent/30";
+const cellInput =
+  "h-full rounded-none border-0 bg-transparent px-3 py-1.5 shadow-none dark:bg-transparent focus-visible:ring-0 focus-visible:bg-muted/50";
 
-const fileToBase64 = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve((r.result as string).split(",")[1] ?? "");
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
-  });
-
-const newRow = (): FormDataRow => ({
+const newRow = (id = crypto.randomUUID()): FormDataRow => ({
   enabled: true,
   files: [],
-  id: crypto.randomUUID(),
+  id,
   key: "",
   kind: "text",
   text: "",
@@ -34,160 +38,177 @@ export function FormDataEditor({
   readOnly = false,
   className,
 }: Props) {
+  const [ghostId, setGhostId] = React.useState(() => crypto.randomUUID());
+  const [error, setError] = React.useState<string | null>(null);
+
   const totalSize = rows.reduce(
     (sum, r) => sum + r.files.reduce((s, f) => s + f.size, 0),
     0,
   );
 
-  const update = (id: string, patch: Partial<FormDataRow>) =>
-    onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const commit = (row: FormDataRow, patch: Partial<FormDataRow>) => {
+    const next = { ...row, ...patch };
+    if (row.id === ghostId) {
+      onChange([...rows, next]);
+      setGhostId(crypto.randomUUID());
+    } else {
+      onChange(rows.map((r) => (r.id === row.id ? next : r)));
+    }
+  };
 
   const remove = (id: string) => onChange(rows.filter((r) => r.id !== id));
 
-  const addFiles = async (row: FormDataRow, list: FileList | null) => {
-    if (!list?.length) return;
-    const incoming = Array.from(list);
-    const incomingSize = incoming.reduce((s, f) => s + f.size, 0);
-    if (totalSize + incomingSize > MAX_TOTAL_SIZE) {
-      alert(
-        `Total file size exceeds the ${formatLimit(MAX_TOTAL_SIZE)} limit.`,
-      );
-      return;
-    }
-    const converted: FileValue[] = await Promise.all(
-      incoming.map(async (f) => ({
-        base64: await fileToBase64(f),
-        name: f.name,
-        size: f.size,
-        type: f.type || "application/octet-stream",
-      })),
-    );
-    const next = { ...row, files: [...row.files, ...converted] };
-    // The row may be the trailing placeholder, which isn't in `rows` yet:
-    // append it in that case instead of mapping over rows (which dropped it).
-    onChange(
-      rows.some((r) => r.id === row.id)
-        ? rows.map((r) => (r.id === row.id ? next : r))
-        : [...rows, next],
-    );
+  const addFiles = async (row: FormDataRow, files: File[]) => {
+    const incoming = files.reduce((s, f) => s + f.size, 0);
+    const tooBig = sizeError(incoming, totalSize, MAX_REQUEST_FILE_BYTES);
+    setError(tooBig);
+    if (tooBig) return;
+    const converted = await Promise.all(files.map(readFileValue));
+    commit(row, { files: [...row.files, ...converted] });
   };
 
-  const last = rows[rows.length - 1];
-  const displayRows =
-    readOnly || (last && !last.key && !last.text && last.files.length === 0)
-      ? rows
-      : [...rows, newRow()];
+  const displayRows = readOnly ? rows : [...rows, newRow(ghostId)];
 
   return (
     <div className={cn("text-sm", className)}>
-      <div className="grid grid-cols-[28px_1fr_90px_2fr_28px] gap-2 border-accent/30 border-b bg-muted/30 px-2 py-1.5 font-medium text-muted-foreground text-xs">
+      <div
+        className={cn(
+          GRID,
+          "border-accent/30 border-b bg-muted font-medium text-muted-foreground text-xs",
+        )}
+      >
         <span />
-        <span>Key</span>
-        <span>Type</span>
-        <span>Value</span>
+        <span className="px-3 py-1.5">Key</span>
+        <span className="px-3 py-1.5">Type</span>
+        <span className="px-3 py-1.5">Value</span>
         <span />
       </div>
 
       {displayRows.map((row) => {
-        const isPlaceholder = !rows.some((r) => r.id === row.id);
-        const commit = (patch: Partial<FormDataRow>) =>
-          isPlaceholder
-            ? onChange([...rows, { ...row, ...patch }])
-            : update(row.id, patch);
-
+        const isGhost = row.id === ghostId;
+        const muted = !row.enabled;
         return (
           <div
-            className="grid grid-cols-[28px_1fr_90px_2fr_28px] items-start gap-2 border-accent/30 border-b px-2 py-1.5"
+            className={cn(GRID, "group border-accent/30 border-b")}
             key={row.id}
           >
-            <input
-              checked={row.enabled}
-              disabled={readOnly || isPlaceholder}
-              onChange={(e) => commit({ enabled: e.target.checked })}
-              type="checkbox"
-            />
-            <input
-              className="rounded border bg-transparent px-2 py-1"
-              disabled={readOnly}
-              onChange={(e) => commit({ key: e.target.value })}
+            <div className="flex items-center justify-center">
+              {!isGhost && (
+                <Checkbox
+                  aria-label={`${row.enabled ? "Disable" : "Enable"} ${row.key || "field"}`}
+                  checked={row.enabled}
+                  disabled={readOnly}
+                  onCheckedChange={(checked) =>
+                    commit(row, { enabled: checked === true })
+                  }
+                />
+              )}
+            </div>
+
+            <VariableInput
+              aria-label="Key"
+              autoComplete="off"
+              className={cn(cellInput, muted && "text-muted-foreground")}
+              muted={muted}
+              onChange={(key) => commit(row, { key })}
               placeholder="Key"
+              readOnly={readOnly}
+              spellCheck={false}
               value={row.key}
+              wrapperClassName="h-full"
             />
-            <select
-              className="rounded border bg-transparent px-1 py-1"
-              disabled={readOnly}
-              onChange={(e) =>
-                commit({ kind: e.target.value as FormDataRow["kind"] })
-              }
-              value={row.kind}
-            >
-              <option value="text">Text</option>
-              <option value="file">File</option>
-            </select>
+
+            <div className="flex items-center px-2">
+              <select
+                aria-label="Field type"
+                className="w-full rounded bg-transparent py-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                disabled={readOnly}
+                onChange={(e) =>
+                  commit(row, { kind: e.target.value as FormDataRow["kind"] })
+                }
+                value={row.kind}
+              >
+                <option value="text">Text</option>
+                <option value="file">File</option>
+              </select>
+            </div>
 
             {row.kind === "text" ? (
-              <input
-                className="rounded border bg-transparent px-2 py-1"
-                disabled={readOnly}
-                onChange={(e) => commit({ text: e.target.value })}
+              <VariableInput
+                aria-label="Value"
+                autoComplete="off"
+                className={cn(cellInput, muted && "text-muted-foreground")}
+                muted={muted}
+                onChange={(text) => commit(row, { text })}
                 placeholder="Value"
+                readOnly={readOnly}
+                spellCheck={false}
                 value={row.text}
+                wrapperClassName="h-full"
               />
             ) : (
-              <div className="space-y-1">
+              <div className="space-y-1 p-1.5">
                 {row.files.map((f, i) => (
                   <div
-                    className="flex items-center gap-2 rounded border bg-muted/30 px-2 py-1"
+                    className="flex items-center gap-2 rounded bg-muted/40 px-2 py-1"
                     key={`${f.name}-${i}`}
                   >
+                    <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate font-mono text-xs">
                       {f.name}
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {(f.size / 1024).toFixed(1)} KB
+                      {formatBytes(f.size)}
                     </span>
                     {!readOnly && (
                       <button
-                        className="text-muted-foreground text-xs hover:text-foreground"
+                        aria-label={`Remove ${f.name}`}
+                        className="text-muted-foreground hover:text-foreground"
                         onClick={() =>
-                          commit({ files: row.files.filter((_, j) => j !== i) })
+                          commit(row, {
+                            files: row.files.filter((_, j) => j !== i),
+                          })
                         }
                         type="button"
                       >
-                        ✕
+                        <XIcon className="size-3.5" />
                       </button>
                     )}
                   </div>
                 ))}
                 {!readOnly && (
-                  <input
-                    className="block w-full text-muted-foreground text-xs file:mr-3 file:rounded file:border-0 file:bg-primary file:px-3 file:py-1 file:text-primary-foreground"
+                  <FileDrop
+                    compact
                     multiple
-                    onChange={async (e) => {
-                      const target = e.target;
-                      await addFiles(row, target.files);
-                      target.value = ""; // allow re-selecting same file
-                    }}
-                    type="file"
+                    onFiles={(files) => addFiles(row, files)}
                   />
                 )}
               </div>
             )}
 
-            {!readOnly && !isPlaceholder ? (
-              <button
-                className="text-muted-foreground hover:text-destructive"
-                onClick={() => remove(row.id)}
-                type="button"
-              >
-                ✕
-              </button>
-            ) : (
-              <span />
-            )}
+            <div className="flex items-center justify-center">
+              {!readOnly && !isGhost && (
+                <Button
+                  aria-label={`Delete ${row.key || "field"}`}
+                  className="size-7 text-muted-foreground hover:text-destructive md:opacity-30 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                  onClick={() => remove(row.id)}
+                  size="icon"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
           </div>
         );
       })}
+
+      {error && (
+        <p className="px-3 py-1.5 text-destructive text-xs" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

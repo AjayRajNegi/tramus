@@ -19,16 +19,18 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return true;
 }
 
+// Keep {{variables}} readable in the URL bar; `new URL()` encodes the braces
+// when the request is actually sent.
+const encodeQueryPart = (s: string) =>
+  encodeURIComponent(s).replace(/%7B/g, "{").replace(/%7D/g, "}");
+
 export const buildUrl = (url: string, params: KeyValue[]): string => {
   const [withoutHash = "", hash = ""] = url.split("#");
   const [base = ""] = withoutHash.split("?");
 
   const query = params
     .filter((p) => p.enabled && p.key.trim() !== "")
-    .map(
-      (p) =>
-        `${encodeURIComponent(p.key.trim())}=${encodeURIComponent(p.value)}`,
-    )
+    .map((p) => `${encodeQueryPart(p.key.trim())}=${encodeQueryPart(p.value)}`)
     .join("&");
 
   return `${base}${query ? `?${query}` : ""}${hash ? `#${hash}` : ""}`;

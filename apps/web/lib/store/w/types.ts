@@ -5,13 +5,27 @@ import type {
   RequestFailure,
   ResponseState,
 } from "./response.store.types";
-import type { DraftEntry, EndpointDraft } from "./tab.store.types";
+import type {
+  Authorization,
+  DraftEntry,
+  EndpointDraft,
+  KeyValue,
+} from "./tab.store.types";
 
 export type WorkspaceId = string;
 export type EndpointId = string;
 export type ScenarioId = string;
 export type NodeId = string;
 export type TabId = string;
+export type EnvironmentId = string;
+
+/** A named set of {{variables}}, e.g. "Local" or "Staging". */
+export type Environment = {
+  id: EnvironmentId;
+  name: string;
+  variables: KeyValue[];
+  createdAt: number;
+};
 
 export type Point = { x: number; y: number };
 
@@ -70,6 +84,11 @@ export type Workspace = {
   tabs: Tab[];
   activeTabId: TabId | null;
   drafts: Record<TabId, DraftEntry>;
+
+  environments: Record<EnvironmentId, Environment>;
+  activeEnvironmentId: EnvironmentId | null;
+  /** Used by requests whose auth type is "inherit". */
+  authorization: Authorization;
 };
 
 export type RecordRequestInput = {
@@ -177,7 +196,28 @@ export type RequestSlice = {
   clearResponse: (tabId: TabId) => void;
 };
 
+export type EnvironmentSlice = {
+  createEnvironment: (wsId: WorkspaceId, name: string) => EnvironmentId | null;
+  renameEnvironment: (
+    wsId: WorkspaceId,
+    id: EnvironmentId,
+    name: string,
+  ) => void;
+  deleteEnvironment: (wsId: WorkspaceId, id: EnvironmentId) => void;
+  setActiveEnvironment: (wsId: WorkspaceId, id: EnvironmentId | null) => void;
+  setEnvironmentVariables: (
+    wsId: WorkspaceId,
+    id: EnvironmentId,
+    variables: KeyValue[],
+  ) => void;
+  setWorkspaceAuthorization: (
+    wsId: WorkspaceId,
+    authorization: Authorization,
+  ) => void;
+};
+
 export type WorkspaceStore = RegistrySlice &
+  EnvironmentSlice &
   ScenarioSlice &
   CanvasSlice &
   EditorSlice &

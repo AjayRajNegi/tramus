@@ -1,3 +1,4 @@
+import type { HttpMethod } from "./tab.store.types";
 export type ResponseHeader = {
   key: string;
   value: string;
@@ -19,7 +20,7 @@ export const getStatusCategory = (status: number): StatusCategory => {
 };
 
 export type RequestSnapshot = {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method: HttpMethod;
   url: string;
   headers: ResponseHeader[];
   bodyPreview?: string;

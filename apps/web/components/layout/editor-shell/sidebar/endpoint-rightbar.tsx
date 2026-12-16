@@ -43,16 +43,14 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { openNewRequest } from "@/lib/request/run-request";
 import { selectActiveWorkspace, selectTabs } from "@/lib/store/w/selectors";
-import type { EndpointDraft } from "@/lib/store/w/tab.store.types";
 import { useWorkspaceStore } from "@/lib/store/w/workspace.store";
 
 export function EndpointRightbar() {
   const ws = useWorkspaceStore(selectActiveWorkspace);
   const tabs = useWorkspaceStore((s) => selectTabs(s.activeWorkspaceId)(s));
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
-  // const closeTab = useWorkspaceStore((s) => s.closeTab);
-  const createEndpoint = useWorkspaceStore((s) => s.createEndpoint);
   const deleteEndpoint = useWorkspaceStore((s) => s.deleteEndpoint);
   const renameEndpoint = useWorkspaceStore((s) => s.renameEndpoint);
   const resetDraft = useWorkspaceStore((s) => s.resetDraft);
@@ -238,36 +236,7 @@ export function EndpointRightbar() {
                           return;
                         }
 
-                        const definition: EndpointDraft = {
-                          authorization: {
-                            password: "",
-                            token: "",
-                            type: "none",
-                            username: "",
-                          },
-                          body: {
-                            file: null,
-                            form: [],
-                            formData: [],
-                            json: "",
-                            raw: "",
-                            type: "none",
-                          },
-                          headers: [],
-                          method: "GET",
-                          params: [],
-                          path: "http://localhost:3000",
-                          url: "http://localhost:3000",
-                        };
-
-                        const endpointId = createEndpoint(activeWorkspaceId, {
-                          definition,
-                          name,
-                        });
-                        openTab(activeWorkspaceId, {
-                          endpointId,
-                          scenarioId: ws.activeScenarioId,
-                        });
+                        openNewRequest(activeWorkspaceId, name);
                         setCreatingEndpoint(false);
                       }}
                     >

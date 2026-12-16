@@ -1,5 +1,6 @@
 import { makeDraft, outcomeFromStatus } from "./helpers";
 import { createWorkspaceData, MAIN_SCENARIO_ID, openTabIn } from "./ops";
+import type { HttpMethod } from "./tab.store.types";
 import type {
   NodeId,
   NodeOutcome,
@@ -8,7 +9,7 @@ import type {
   WorkspaceId,
 } from "./types";
 
-type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+type Method = HttpMethod;
 
 export function createDemoWorkspace(
   id: WorkspaceId,
