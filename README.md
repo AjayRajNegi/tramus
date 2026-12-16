@@ -34,3 +34,8 @@
  Result: A modular, Next.js‑based web client that cleanly separates UI, state, data access, and
  request execution, delivering a Postman‑like experience for composing, sending, and managing HTTP
  requests while persisting collections via a Prisma‑backed server layer.
+
+
+
+RDS endpoint: postgresql://tramus_admin:YOUR_PASSWORD@tramus-db.c7yooucwsbql.ap-southeast-2.rds.amazonaws.com:5432/tramus?sslmode=require
+Secret ARN: arn:aws:secretsmanager:ap-southeast-2:862283390988:secret:tramus/prod/database-url-6MD2gZ

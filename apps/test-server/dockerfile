@@ -1,0 +1,17 @@
+FROM oven/bun:1.3.8 AS base
+WORKDIR /app
+
+FROM base AS pruner
+COPY . .
+RUN bunx turbo@^2.10.13 prune test-server --docker
+
+FROM base AS runner
+ENV NODE_ENV=production PORT=8080
+COPY --from=pruner /app/out/json/ .
+COPY --from=pruner /app/out/bun.lock ./bun.lock
+RUN bun install --frozen-lockfile --production
+COPY --from=pruner /app/out/full/ .
+
+USER bun
+EXPOSE 8080
+CMD ["bun", "apps/test-server/index.ts"]

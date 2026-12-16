@@ -58,7 +58,7 @@ export function KeyValueEditor({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-md border border-border text-sm",
+        "overflow-hidden rounded-md border border-accent/30 text-sm",
         className,
       )}
     >
