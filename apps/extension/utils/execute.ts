@@ -99,6 +99,7 @@ export async function execute(
       signal: controller.signal,
     });
 
+    const ttfbMs = Math.round(performance.now() - start);
     clearTimeout(timeoutId);
     externalSignal?.removeEventListener("abort", abortHandler);
 
@@ -126,6 +127,7 @@ export async function execute(
         statusText: res.statusText,
         timeMs: Math.round(performance.now() - start),
         truncated,
+        ttfbMs,
       },
     };
   } catch (e) {

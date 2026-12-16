@@ -6,6 +6,7 @@ import {
 } from "@tramus/protocol";
 import type {
   HttpResponse,
+  RequestTransport,
   ResponseBody,
   ResponseCookie,
   ResponseHeader,
@@ -121,6 +122,10 @@ export function httpResponseBuilder(
   res: TramusResponse,
   startedAt: number,
   receivedAt: number,
+  extra: {
+    transport?: RequestTransport;
+    phases?: { dns?: number; connect?: number; tls?: number };
+  } = {},
 ): HttpResponse {
   const headers: ResponseHeader[] = res.headers.map(([key, value]) => ({
     key,
@@ -152,7 +157,17 @@ export function httpResponseBuilder(
     },
     status: res.status,
     statusText: res.statusText,
-    timing: { startedAt, total: res.timeMs },
+    timing: {
+      ...extra.phases,
+      download:
+        res.ttfbMs !== undefined
+          ? Math.max(0, res.timeMs - res.ttfbMs)
+          : undefined,
+      startedAt,
+      total: res.timeMs,
+      ttfb: res.ttfbMs,
+    },
+    transport: extra.transport,
     url: res.finalUrl || request.url,
   };
 }

@@ -10,9 +10,9 @@ Tick items off as they ship. Priority: **P0** = needed for the MVP journey (requ
 
 1. ~~Fix editor bugs~~ ✅ (see [Done](#done))
 2. ~~Request editor features~~ ✅ (§2)
-3. Save workflow: dirty indicators on tabs + close prompts (§4)
-4. Response headers + pretty JSON viewer (§3)
-5. Mock-side tabs: responses → rules → simulation (§1)
+3. ~~Response pane~~ ✅ (§3)
+4. Save workflow: dirty indicators on tabs + close prompts (§4)
+5. Mock-side tabs: responses → rules → simulation (§1), plus "Use as mock response"
 
 ---
 
@@ -42,16 +42,16 @@ All done on 2026-12-16 (see [Done](#done)). Follow-ups found while building it:
 
 ## 3. Response pane
 
-- [ ] **P0** Tabs: Body / Headers / Cookies / Timing (response headers aren't shown at all today)
-- [ ] **P0** Pretty JSON with syntax highlighting and folding (reuse the CodeMirror setup from `body-editor`)
-- [ ] **P1** Raw/Pretty toggle, word wrap, search inside the body
-- [ ] **P1** Status colour by class (2xx/3xx/4xx/5xx); timing breakdown on hover
-- [ ] **P1** Copy body, save to file
-- [ ] **P1** "Use as mock response" action (connects the client to the mock features)
-- [ ] **P1** Loading state: spinner, elapsed-time counter and Cancel button (replace "Fetching....")
-- [ ] **P1** Human-readable error messages with hints, e.g. "CORS blocked: install the extension", "Connection refused on localhost:3000" (also `docs/TODO.md`: map all response errors)
-- [ ] **P1** Show how the request was sent (extension / proxy / direct) (requirements §4)
-- [ ] **P2** Side-by-side layout option for the response pane (open question #7 in the requirements)
+Done on 2026-12-16 (see [Done](#done)), except:
+
+- [ ] **P1** "Use as mock response" action. Deferred until the Responses tab (§1) exists, so the two are designed together.
+
+Follow-ups found while building it:
+
+- [ ] **P2** Timing: record DNS / connect / TLS for extension requests (needs webRequest timing, extension task T-015); direct requests only get them when the server sends `Timing-Allow-Origin`
+- [ ] **P2** Safe HTML preview of HTML responses in a sandboxed iframe (extension task T-013)
+- [ ] **P2** Link the error screen's extension prompt to the store listing once it's published (T-021)
+- [ ] **P2** Show the redirect chain (only the final URL is known today)
 
 ## 4. Tabs, sidebars, UX and polish
 
@@ -116,3 +116,17 @@ Request editor features (2026-12-16):
 - [x] Body: drag-and-drop files
 - [x] Body: inline file-size errors instead of `alert()`
 - [x] Form-data editor: restyled with the shared inputs, variables and drop zones
+
+Response pane (2026-12-16):
+
+- [x] Body / Headers / Cookies / Timing tabs, with counts
+- [x] Pretty JSON with highlighting and folding; XML and HTML highlighting
+- [x] Pretty/Raw toggle, word wrap and search (remembered between sessions)
+- [x] Status coloured by class; hover the time for a timing breakdown, hover the size for headers vs body
+- [x] Copy body and save to file
+- [x] Loading state with spinner, elapsed time and Cancel
+- [x] Error screen with a plain-language title, a hint (CORS, local server, mixed content, DNS, TLS, timeout), details and Retry (covers `docs/TODO.md`: map all response errors)
+- [x] Shows whether a request went via the extension or directly
+- [x] Side-by-side layout toggle (remembered between sessions)
+- [x] Timing: time to first byte and download time for both transports; DNS / connect / TLS when the browser exposes them
+- [x] Fixed: file and form-data bodies were dropped when sending without the extension

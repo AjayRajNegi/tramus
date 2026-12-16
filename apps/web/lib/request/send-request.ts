@@ -113,6 +113,54 @@ function toTramusRequest(
   };
 }
 
+/** How the request left the browser. */
+export type Transport = "extension" | "direct";
+
+/** Connection phases from the Resource Timing API, in ms (direct fetch only). */
+export type TimingPhases = {
+  dns?: number;
+  connect?: number;
+  tls?: number;
+};
+
+export type SendResult = TramusResult & {
+  requestId: string;
+  via: Transport;
+  phases?: TimingPhases;
+};
+
+/**
+ * DNS/connect/TLS times for a URL just fetched. Cross-origin servers only
+ * expose them with a `Timing-Allow-Origin` header; otherwise they read as 0
+ * and are left out.
+ */
+function resourcePhases(url: string): TimingPhases | undefined {
+  if (typeof performance === "undefined" || !performance.getEntriesByName) {
+    return undefined;
+  }
+  const entries = performance.getEntriesByName(url, "resource");
+  const e = entries[entries.length - 1] as
+    | PerformanceResourceTiming
+    | undefined;
+  if (!e) return undefined;
+  const ms = (n: number) => (n > 0 ? Math.round(n) : undefined);
+  const tls =
+    e.secureConnectionStart > 0
+      ? ms(e.connectEnd - e.secureConnectionStart)
+      : undefined;
+  return {
+    connect: ms(
+      (e.secureConnectionStart > 0 ? e.secureConnectionStart : e.connectEnd) -
+        e.connectStart,
+    ),
+    dns: ms(e.domainLookupEnd - e.domainLookupStart),
+    tls,
+  };
+}
+
+const base64ToBytes = (b64: string) =>
+  Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
 type SendOptions = {
   /** Aborting it cancels the request, whichever transport carries it. */
   signal?: AbortSignal;
@@ -122,7 +170,7 @@ type SendOptions = {
 export async function sendRequest(
   request: TramusRequest,
   { signal, timeoutMs = REQUEST_TIMEOUT_MS }: SendOptions = {},
-): Promise<TramusResult & { requestId: string }> {
+): Promise<SendResult> {
   const requestId = request.id ?? crypto.randomUUID();
   const requestWithId = { ...request, id: requestId };
 
@@ -130,7 +178,7 @@ export async function sendRequest(
 
   if (status.installed) {
     const result = await sendViaExtension(requestWithId, timeoutMs, signal);
-    return { ...result, requestId };
+    return { ...result, requestId, via: "extension" };
   }
 
   const start = performance.now();
@@ -150,15 +198,21 @@ export async function sendRequest(
         },
         ok: false,
         requestId,
+        via: "direct",
       };
     }
 
-    const hasBody =
-      request.body !== undefined &&
-      !["GET", "HEAD"].includes(request.method.toUpperCase());
+    // File and multipart bodies arrive base64-encoded (bodyBase64); the
+    // direct path used to drop them.
+    const allowsBody = !["GET", "HEAD"].includes(request.method.toUpperCase());
+    const body = !allowsBody
+      ? undefined
+      : request.bodyBase64 !== undefined
+        ? base64ToBytes(request.bodyBase64)
+        : request.body;
 
     const res = await fetch(url, {
-      body: hasBody ? request.body : undefined,
+      body,
       cache: "no-store",
       credentials: "omit",
       headers: request.headers,
@@ -166,6 +220,7 @@ export async function sendRequest(
       signal: controller.signal,
     });
 
+    const ttfbMs = Math.round(performance.now() - start);
     const headers = [...res.headers.entries()];
     const kind = classifyMime(mimeOf(headers));
     const isBinary = kind === "image" || kind === "pdf" || kind === "binary";
@@ -178,6 +233,7 @@ export async function sendRequest(
 
     return {
       ok: true,
+      phases: resourcePhases(res.url || url.toString()),
       requestId,
       response: {
         body: isBinary
@@ -192,7 +248,9 @@ export async function sendRequest(
         statusText: res.statusText,
         timeMs: Math.round(performance.now() - start),
         truncated,
+        ttfbMs,
       },
+      via: "direct",
     };
   } catch (e) {
     if (controller.signal.aborted && controller.signal.reason === "aborted") {
@@ -200,6 +258,7 @@ export async function sendRequest(
         error: { code: "ABORTED", message: "Request aborted" },
         ok: false,
         requestId,
+        via: "direct",
       };
     }
     if (controller.signal.aborted) {
@@ -207,6 +266,7 @@ export async function sendRequest(
         error: { code: "TIMEOUT", message: "Request timed out" },
         ok: false,
         requestId,
+        via: "direct",
       };
     }
     return {
@@ -216,6 +276,7 @@ export async function sendRequest(
       },
       ok: false,
       requestId,
+      via: "direct",
     };
   } finally {
     clearTimeout(timeoutId);

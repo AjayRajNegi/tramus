@@ -17,6 +17,8 @@ export type TramusResponse = {
   redirected: boolean;
   sizeBytes: number;
   timeMs: number;
+  /** Time until the response headers arrived (time to first byte). */
+  ttfbMs?: number;
   truncated?: boolean;
 };
 

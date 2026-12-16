@@ -1,11 +1,14 @@
-import type { TramusRequest, TramusResult } from "@tramus/protocol";
+import type { TramusRequest } from "@tramus/protocol";
 import { httpResponseBuilder } from "@/lib/helper/http-response-builder";
 import { makeDraft } from "@/lib/store/w/helpers";
-import type { RequestErrorCode } from "@/lib/store/w/response.store.types";
+import type {
+  RequestErrorCode,
+  RequestTransport,
+} from "@/lib/store/w/response.store.types";
 import type { RequestHandle, TabId, WorkspaceId } from "@/lib/store/w/types";
 import { useWorkspaceStore } from "@/lib/store/w/workspace.store";
 import { prettifyJson } from "./json-vars";
-import { sendRequest, toTramusRequest } from "./send-request";
+import { type SendResult, sendRequest, toTramusRequest } from "./send-request";
 import { variableContext } from "./variables";
 
 /*
@@ -60,6 +63,8 @@ export async function sendTab(wsId: WorkspaceId, tabId: TabId): Promise<void> {
     return;
   }
 
+  let url: string | undefined;
+  let transport: RequestTransport | undefined;
   const fail = (code: RequestErrorCode, message: string) => {
     const now = Date.now();
     store().failRequest(tabId, {
@@ -68,6 +73,8 @@ export async function sendTab(wsId: WorkspaceId, tabId: TabId): Promise<void> {
       id: handle.requestId,
       message,
       occurredAt: now,
+      transport,
+      url,
     });
   };
 
@@ -77,18 +84,20 @@ export async function sendTab(wsId: WorkspaceId, tabId: TabId): Promise<void> {
       ...toTramusRequest(draft, variableContext(w)),
       id: handle.requestId,
     };
+    url = request.url;
   } catch {
     fail("invalid_url", "Invalid URL");
     return;
   }
 
-  let result: TramusResult & { requestId: string };
+  let result: SendResult;
   try {
     result = await sendRequest(request, { signal: handle.signal });
   } catch (e) {
     fail("unknown", e instanceof Error ? e.message : "Request failed");
     return;
   }
+  transport = result.via;
 
   if (!result.ok) {
     fail(mapErrorCode(result.error.code), result.error.message);
@@ -104,6 +113,7 @@ export async function sendTab(wsId: WorkspaceId, tabId: TabId): Promise<void> {
         result.response,
         startedAt,
         Date.now(),
+        { phases: result.phases, transport: result.via },
       ),
     );
   } catch (e) {
