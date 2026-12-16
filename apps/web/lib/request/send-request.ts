@@ -1,6 +1,8 @@
 import {
   classifyMime,
+  MAX_RESPONSE_BYTES,
   mimeOf,
+  REQUEST_TIMEOUT_MS,
   type TramusRequest,
   type TramusResult,
 } from "@tramus/protocol";
@@ -8,9 +10,10 @@ import { buildAuthorizationHeader } from "@/components/layout/editor-shell/reque
 import { isExtensionInstalled } from "@/lib/extension";
 import { sendViaExtension } from "@/lib/extension/client";
 import { buildMultipart } from "@/lib/helper/build-multipart";
+import { buildUrl } from "@/lib/store/w/helpers";
 import type { EndpointDraft } from "@/lib/store/w/tab.store.types";
 
-const MAX_RESPONSE_SIZE = 20 * 1024 * 1024; // 20 MB
+const MAX_RESPONSE_SIZE = MAX_RESPONSE_BYTES;
 
 export function decodeBody(
   bytes: ArrayBuffer,
@@ -129,12 +132,10 @@ function toTramusRequest(draft: EndpointDraft): TramusRequest {
     bodyBase64 = undefined;
   }
 
-  const url = new URL(draft.url);
-  for (const p of draft.params) {
-    if (p.enabled && p.key.trim() !== "") {
-      url.searchParams.append(p.key.trim(), p.value);
-    }
-  }
+  // The params table is the source of truth for the query string. draft.url
+  // already carries it, so rebuild rather than append (which sent every
+  // param twice).
+  const url = new URL(buildUrl(draft.url, draft.params));
 
   return {
     body,
@@ -145,9 +146,15 @@ function toTramusRequest(draft: EndpointDraft): TramusRequest {
   };
 }
 
+type SendOptions = {
+  /** Aborting it cancels the request, whichever transport carries it. */
+  signal?: AbortSignal;
+  timeoutMs?: number;
+};
+
 export async function sendRequest(
   request: TramusRequest,
-  timeoutMs = 30000,
+  { signal, timeoutMs = REQUEST_TIMEOUT_MS }: SendOptions = {},
 ): Promise<TramusResult & { requestId: string }> {
   const requestId = request.id ?? crypto.randomUUID();
   const requestWithId = { ...request, id: requestId };
@@ -155,13 +162,16 @@ export async function sendRequest(
   const status = await isExtensionInstalled(500);
 
   if (status.installed) {
-    const result = await sendViaExtension(requestWithId, timeoutMs);
+    const result = await sendViaExtension(requestWithId, timeoutMs, signal);
     return { ...result, requestId };
   }
 
   const start = performance.now();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort("timeout"), timeoutMs);
+  const onAbort = () => controller.abort("aborted");
+  if (signal?.aborted) onAbort();
+  signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
     const url = new URL(request.url);
@@ -189,7 +199,6 @@ export async function sendRequest(
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
     const headers = [...res.headers.entries()];
     const kind = classifyMime(mimeOf(headers));
     const isBinary = kind === "image" || kind === "pdf" || kind === "binary";
@@ -219,8 +228,14 @@ export async function sendRequest(
       },
     };
   } catch (e) {
-    clearTimeout(timeoutId);
-    if (e instanceof DOMException && e.name === "AbortError") {
+    if (controller.signal.aborted && controller.signal.reason === "aborted") {
+      return {
+        error: { code: "ABORTED", message: "Request aborted" },
+        ok: false,
+        requestId,
+      };
+    }
+    if (controller.signal.aborted) {
       return {
         error: { code: "TIMEOUT", message: "Request timed out" },
         ok: false,
@@ -235,6 +250,9 @@ export async function sendRequest(
       ok: false,
       requestId,
     };
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener("abort", onAbort);
   }
 }
 

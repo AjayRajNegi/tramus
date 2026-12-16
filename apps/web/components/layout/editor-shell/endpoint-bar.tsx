@@ -45,56 +45,52 @@ export default function EndpointBar() {
     });
   };
 
-  console.log(ws.tabs);
-
   return (
     <ScrollArea className="bg-muted">
       <div className="flex items-center bg-muted">
         {ws.tabs.map((tab) => {
           const isActive = tab.id === ws.activeTabId;
           const endpoint = ws.endpoints[tab.endpointId];
-          console.log(endpoint);
+
+          const name = endpoint?.name ?? "Untitled";
 
           return (
-            <Button
+            <div
               className={cn(
-                "group rounded-none border-0 p-2 py-4 text-xs shadow-none",
+                "group flex items-center",
                 isActive
-                  ? "bg-background text-foreground hover:bg-background hover:text-foreground dark:hover:bg-background"
-                  : "bg-transparent text-muted-foreground hover:bg-background/60 hover:text-foreground dark:hover:bg-background/60",
+                  ? "bg-background text-foreground"
+                  : "bg-transparent text-muted-foreground hover:bg-background/60 hover:text-foreground",
               )}
               key={tab.id}
-              onClick={() => setActiveTab(ws.id, tab.id)}
-              variant="ghost"
             >
-              {endpoint.name}
-              <span
-                aria-label={`Close ${tab.id}`}
+              <button
+                aria-current={isActive ? "page" : undefined}
+                className="py-2 pr-2 pl-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onAuxClick={(e) => {
+                  if (e.button === 1) closeTab(ws.id, tab.id);
+                }}
+                onClick={() => setActiveTab(ws.id, tab.id)}
+                type="button"
+              >
+                {name}
+              </button>
+              <button
+                aria-label={`Close ${name}`}
                 className={cn(
-                  "ml-4 cursor-pointer rounded-sm text-muted-foreground transition-colors",
+                  "mr-2 rounded-sm text-muted-foreground transition-colors",
                   "hover:bg-accent hover:text-accent-foreground",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
                     ? "opacity-100"
                     : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100",
                 )}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  closeTab(ws.id, tab.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    closeTab(ws.id, tab.id);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
+                onClick={() => closeTab(ws.id, tab.id)}
+                type="button"
               >
                 <XIcon className="size-3.5" />
-              </span>
-            </Button>
+              </button>
+            </div>
           );
         })}
         <Button

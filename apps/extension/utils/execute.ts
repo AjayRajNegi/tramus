@@ -1,11 +1,13 @@
 import {
   classifyMime,
+  MAX_RESPONSE_BYTES,
   mimeOf,
+  REQUEST_TIMEOUT_MS,
   type TramusRequest,
   type TramusResult,
 } from "@tramus/protocol";
 
-const MAX_RESPONSE_SIZE = 20 * 1024 * 1024; // 20 MB
+const MAX_RESPONSE_SIZE = MAX_RESPONSE_BYTES;
 
 async function readBodyWithLimit(
   body: ReadableStream<Uint8Array> | null,
@@ -56,7 +58,7 @@ async function readBodyWithLimit(
 
 export async function execute(
   req: TramusRequest,
-  timeoutMs = 30000,
+  timeoutMs = REQUEST_TIMEOUT_MS,
   externalSignal?: AbortSignal,
 ): Promise<TramusResult> {
   const start = performance.now();

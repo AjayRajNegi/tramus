@@ -52,7 +52,6 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
           id,
           name: name?.trim() || defaultEndpointName(definition),
         };
-        console.log(w.tabs.length);
       });
       return id;
     },
@@ -73,6 +72,7 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
     deleteEndpoint: (wsId, id) => {
       const w = get().workspaces[wsId];
       if (!w?.endpoints[id]) return;
+      if (Object.keys(w.endpoints).length <= 1) return;
 
       const tabIds = w.tabs.filter((t) => t.endpointId === id).map((t) => t.id);
       for (const tabId of tabIds) get().abortRequest(tabId);
@@ -80,11 +80,6 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
       set((s) => {
         const target = s.workspaces[wsId];
         if (!target) return;
-
-        if (Object.keys(target.endpoints).length <= 1) {
-          return;
-        }
-
         for (const tabId of tabIds) dropTab(s, target, tabId);
         delete target.endpoints[id];
       });

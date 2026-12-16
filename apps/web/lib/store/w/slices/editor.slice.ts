@@ -4,13 +4,11 @@ import type { EditorSlice, SliceCreator, TabId } from "../types";
 
 export const createEditorSlice: SliceCreator<EditorSlice> = (set, get) => ({
   closeTab: (wsId, tabId) => {
+    if (!get().workspaces[wsId]) return;
+    // Abort outside `set`: a nested set would be overwritten by this producer.
+    get().abortRequest(tabId);
     set((s) => {
       const w = s.workspaces[wsId];
-
-      if (w.tabs.length <= 1) {
-        return;
-      }
-      get().abortRequest(tabId);
       if (w) dropTab(s, w, tabId);
     });
   },
@@ -80,8 +78,13 @@ export const createEditorSlice: SliceCreator<EditorSlice> = (set, get) => ({
       const entry = s.workspaces[wsId]?.drafts[tabId];
       if (!entry) return;
 
+      const previousUrl = entry.draft.url;
       recipe(entry.draft);
-      entry.draft.url = buildUrl(entry.draft.url, entry.draft.params);
+      // The URL bar owns the URL while it is being typed (the recipe syncs the
+      // params table from it); otherwise the params table owns the query.
+      if (entry.draft.url === previousUrl) {
+        entry.draft.url = buildUrl(entry.draft.url, entry.draft.params);
+      }
       entry.error = undefined;
       if (entry.status === "saved") entry.status = "idle";
     }),

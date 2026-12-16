@@ -5,6 +5,7 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { linter } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { formatLimit, MAX_REQUEST_FILE_BYTES } from "@tramus/protocol";
 import CodeMirror from "@uiw/react-codemirror";
 import { FileIcon } from "lucide-react";
 import * as React from "react";
@@ -39,7 +40,7 @@ const BODY_TYPES: { value: BodyType; label: string }[] = [
   { label: "Form Data", value: "formdata" },
 ];
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_FILE_SIZE = MAX_REQUEST_FILE_BYTES;
 
 const editorTheme = EditorView.theme({
   ".cm-activeLine": { backgroundColor: "rgba(128,128,128,0.10)" },
@@ -256,7 +257,7 @@ export function BodyEditor({
                   if (!file) return;
                   if (file.size > MAX_FILE_SIZE) {
                     alert(
-                      `File size exceeds 20 MB limit. Selected file is ${(file.size / 1024 / 1024).toFixed(2)} MB.`,
+                      `File size exceeds the ${formatLimit(MAX_FILE_SIZE)} limit. Selected file is ${(file.size / 1024 / 1024).toFixed(2)} MB.`,
                     );
                     return;
                   }
@@ -273,7 +274,7 @@ export function BodyEditor({
                 type="file"
               />
               <p className="text-muted-foreground text-xs">
-                Maximum file size: 20 MB
+                Maximum file size: {formatLimit(MAX_FILE_SIZE)}
               </p>
             </div>
           )}

@@ -75,8 +75,6 @@ export function EndpointRightbar() {
     (a, b) => a.createdAt - b.createdAt,
   );
 
-  // console.log(ws.endpoints);
-
   return (
     <Sidebar
       className="h-[calc(100svh-40px)] border-none"
@@ -183,12 +181,10 @@ export function EndpointRightbar() {
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               className="text-destructive text-xs"
+                              disabled={sortedEndpoints.length <= 1}
                               onClick={() => {
+                                // deleteEndpoint picks the next active tab.
                                 deleteEndpoint(activeWorkspaceId, endpoint.id);
-                                setActiveTab(
-                                  activeWorkspaceId,
-                                  ws.tabs[ws.tabs.length - 1].id,
-                                );
                               }}
                             >
                               <Trash2Icon className="size-3" />
@@ -239,7 +235,6 @@ export function EndpointRightbar() {
                         const name = String(formData.get("name") ?? "").trim();
 
                         if (!name) {
-                          console.log("Name is required");
                           return;
                         }
 

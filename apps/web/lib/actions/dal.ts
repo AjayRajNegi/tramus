@@ -22,12 +22,6 @@ const endpointSelect = {
 } as const;
 
 export async function getWorkspaces() {
-  console.log("db host:", new URL(process.env.DATABASE_URL!).host);
-  console.log("ownerId:", ownerId);
-  console.log(
-    "user exists:",
-    await prisma.user.count({ where: { id: ownerId } }),
-  );
   return prisma.workspace.findMany({
     orderBy: { createdAt: "desc" },
     select: workspaceSelect,

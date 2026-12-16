@@ -218,7 +218,6 @@ export function EndpointLeftbar() {
                         const name = String(formData.get("name") ?? "").trim();
 
                         if (!name) {
-                          console.log("Name is required");
                           return;
                         }
 

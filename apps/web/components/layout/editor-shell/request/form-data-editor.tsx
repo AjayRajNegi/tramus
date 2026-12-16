@@ -1,7 +1,8 @@
+import { formatLimit, MAX_REQUEST_FILE_BYTES } from "@tramus/protocol";
 import type { FileValue, FormDataRow } from "@/lib/store/w/tab.store.types";
 import { cn } from "@/lib/utils";
 
-const MAX_TOTAL_SIZE = 50 * 1024 * 1024;
+const MAX_TOTAL_SIZE = MAX_REQUEST_FILE_BYTES;
 
 const fileToBase64 = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -49,7 +50,7 @@ export function FormDataEditor({
     const incomingSize = incoming.reduce((s, f) => s + f.size, 0);
     if (totalSize + incomingSize > MAX_TOTAL_SIZE) {
       alert(
-        `Total file size exceeds ${MAX_TOTAL_SIZE / 1024 / 1024} MB limit.`,
+        `Total file size exceeds the ${formatLimit(MAX_TOTAL_SIZE)} limit.`,
       );
       return;
     }
@@ -61,7 +62,14 @@ export function FormDataEditor({
         type: f.type || "application/octet-stream",
       })),
     );
-    update(row.id, { files: [...row.files, ...converted] });
+    const next = { ...row, files: [...row.files, ...converted] };
+    // The row may be the trailing placeholder, which isn't in `rows` yet:
+    // append it in that case instead of mapping over rows (which dropped it).
+    onChange(
+      rows.some((r) => r.id === row.id)
+        ? rows.map((r) => (r.id === row.id ? next : r))
+        : [...rows, next],
+    );
   };
 
   const last = rows[rows.length - 1];
@@ -157,9 +165,6 @@ export function FormDataEditor({
                     multiple
                     onChange={async (e) => {
                       const target = e.target;
-                      if (isPlaceholder) {
-                        onChange([...rows, row]);
-                      }
                       await addFiles(row, target.files);
                       target.value = ""; // allow re-selecting same file
                     }}

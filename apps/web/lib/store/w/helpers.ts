@@ -34,6 +34,45 @@ export const buildUrl = (url: string, params: KeyValue[]): string => {
   return `${base}${query ? `?${query}` : ""}${hash ? `#${hash}` : ""}`;
 };
 
+const safeDecode = (s: string) => {
+  try {
+    return decodeURIComponent(s.replace(/\+/g, " "));
+  } catch {
+    return s;
+  }
+};
+
+/**
+ * Derive the params table from a URL the user typed. The URL's query becomes
+ * the enabled rows (reusing existing row ids by position so React keys stay
+ * stable); disabled rows are kept because they never appear in the URL.
+ */
+export const paramsFromUrl = (url: string, current: KeyValue[]): KeyValue[] => {
+  const [withoutHash = ""] = url.split("#");
+  const qIndex = withoutHash.indexOf("?");
+  const query = qIndex === -1 ? "" : withoutHash.slice(qIndex + 1);
+
+  const enabled = current.filter((p) => p.enabled);
+  const disabled = current.filter((p) => !p.enabled);
+
+  const parsed = query
+    .split("&")
+    .filter((segment) => segment !== "")
+    .map((segment, i): KeyValue => {
+      const eq = segment.indexOf("=");
+      const key = safeDecode(eq === -1 ? segment : segment.slice(0, eq));
+      const value = eq === -1 ? "" : safeDecode(segment.slice(eq + 1));
+      return {
+        enabled: true,
+        id: enabled[i]?.id ?? crypto.randomUUID(),
+        key,
+        value,
+      };
+    });
+
+  return [...parsed, ...disabled];
+};
+
 export const normalizeDraft = (draft: EndpointDraft): EndpointDraft => {
   const copy = clone(draft);
   copy.url = buildUrl(copy.url, copy.params);

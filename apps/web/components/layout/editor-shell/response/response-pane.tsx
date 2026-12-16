@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLimit, MAX_RESPONSE_BYTES } from "@tramus/protocol";
 import { AlertTriangle, Download, File, Image } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,7 +60,7 @@ export default function ResponsePane() {
           {body.truncated && (
             <span className="flex items-center gap-1 text-amber-600 text-xs dark:text-amber-500">
               <AlertTriangle className="size-3" />
-              Response truncated (20 MB limit)
+              Response truncated ({formatLimit(MAX_RESPONSE_BYTES)} limit)
             </span>
           )}
         </div>

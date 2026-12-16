@@ -14,11 +14,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { abortViaExtension } from "@/lib/extension/client";
 import { httpResponseBuilder } from "@/lib/helper/http-response-builder";
 import { sendRequest, toTramusRequest } from "@/lib/request/send-request";
+import { paramsFromUrl } from "@/lib/store/w/helpers";
 import type { RequestErrorCode } from "@/lib/store/w/response.store.types";
-import { selectActiveWorkspace } from "@/lib/store/w/selectors";
+import {
+  selectActiveWorkspace,
+  selectIsDirty,
+  selectIsSending,
+} from "@/lib/store/w/selectors";
+import type { RequestHandle } from "@/lib/store/w/types";
 import { useWorkspaceStore } from "@/lib/store/w/workspace.store";
 
 const METHOD_STYLES: Record<string, string> = {
@@ -32,36 +37,54 @@ const METHODS = ["GET", "POST", "PATCH", "DELETE", "PUT"] as const;
 
 type Method = (typeof METHODS)[number];
 
-type UrlBarProps = {
-  initialMethod?: Method;
-  initialPath?: string;
-  isDirty?: boolean;
-  onSave?: (method: Method, path: string) => void;
-};
+function mapErrorCode(code: string): RequestErrorCode {
+  switch (code) {
+    case "INVALID_REQUEST":
+      return "invalid_url";
+    case "NETWORK":
+      return "network";
+    case "TIMEOUT":
+      return "timeout";
+    case "ABORTED":
+      return "aborted";
+    default:
+      return "unknown";
+  }
+}
 
-export function UrlBar({ isDirty = true, onSave }: UrlBarProps) {
+const NO_TAB = "";
+
+export function UrlBar() {
   const ws = useWorkspaceStore(selectActiveWorkspace);
+  const tabId = ws?.activeTabId ?? null;
   const updateDraft = useWorkspaceStore((s) => s.updateDraft);
   const beginRequest = useWorkspaceStore((s) => s.beginRequest);
   const completeRequest = useWorkspaceStore((s) => s.completeRequest);
   const failRequest = useWorkspaceStore((s) => s.failRequest);
   const abortRequest = useWorkspaceStore((s) => s.abortRequest);
-  const [currentRequestId, setCurrentRequestId] = useState<string | null>(null);
+  const markSaved = useWorkspaceStore((s) => s.markSaved);
+  // In-flight state lives in the store, per tab, so switching tabs never
+  // shows another tab's Cancel button.
+  const isSending = useWorkspaceStore(selectIsSending(tabId ?? NO_TAB));
+  const isDirty = useWorkspaceStore((s) =>
+    ws && tabId ? selectIsDirty(ws.id, tabId)(s) : false,
+  );
+  const [startError, setStartError] = useState<string | null>(null);
 
   if (!ws) return null;
 
   const workspaceId = ws.id;
-  const tabId = ws.activeTabId;
-  const drafts = ws.drafts;
-  const draft = tabId ? drafts[tabId]?.draft : undefined;
+  const draft = tabId ? ws.drafts[tabId]?.draft : undefined;
 
   const method = draft?.method ?? "GET";
-  const path = draft?.url ?? "http://localhost:3000";
+  const path = draft?.url ?? "";
 
   const setPath = (p: string) => {
     if (!tabId) return;
+    setStartError(null);
     updateDraft(workspaceId, tabId, (d) => {
       d.url = p;
+      d.params = paramsFromUrl(p, d.params);
     });
   };
 
@@ -72,84 +95,54 @@ export function UrlBar({ isDirty = true, onSave }: UrlBarProps) {
     });
   };
 
-  function mapErrorCode(code: string): RequestErrorCode {
-    switch (code) {
-      case "INVALID_REQUEST":
-        return "invalid_url";
-      case "NETWORK":
-        return "network";
-      case "TIMEOUT":
-        return "timeout";
-      case "EXTENSION_ERROR":
-        return "unknown";
-      default:
-        return "unknown";
-    }
-  }
-
   async function send() {
-    if (!path.trim() || !tabId) return;
+    if (!path.trim() || !tabId || isSending) return;
 
-    const currentDraft = drafts[tabId]?.draft;
+    const currentDraft = ws.drafts[tabId]?.draft;
     if (!currentDraft) return;
 
-    const fail = (
-      code: RequestErrorCode,
-      message: string,
-      startedAt: number,
-    ) => {
+    setStartError(null);
+    const startedAt = Date.now();
+
+    let handle: RequestHandle;
+    try {
+      handle = beginRequest(workspaceId, tabId);
+    } catch (e) {
+      // No request was registered, so the store has nowhere to put this
+      // error: show it next to the URL bar instead.
+      setStartError(e instanceof Error ? e.message : "Failed to start request");
+      return;
+    }
+
+    const fail = (code: RequestErrorCode, message: string) => {
       const now = Date.now();
       failRequest(tabId, {
         code,
         duration: now - startedAt,
-        id: currentRequestId ?? "",
+        id: handle.requestId,
         message,
         occurredAt: now,
       });
-      setCurrentRequestId(null);
     };
-
-    const startedAt = Date.now();
-
-    let handle: { requestId: string; nodeId: string } | undefined;
-    try {
-      handle = beginRequest(workspaceId, tabId);
-    } catch (e) {
-      fail(
-        "unknown",
-        e instanceof Error ? e.message : "Failed to start request",
-        startedAt,
-      );
-      return;
-    }
-    setCurrentRequestId(handle.requestId);
 
     let request: TramusRequest;
     try {
-      console.log(currentDraft);
-      request = toTramusRequest(currentDraft);
-      console.log(request);
+      request = { ...toTramusRequest(currentDraft), id: handle.requestId };
     } catch {
-      fail("invalid_url", "Invalid URL", startedAt);
+      fail("invalid_url", "Invalid URL");
       return;
     }
 
     let result: TramusResult & { requestId: string };
     try {
-      result = await sendRequest(request);
-      setCurrentRequestId(handle?.requestId);
+      result = await sendRequest(request, { signal: handle.signal });
     } catch (e) {
-      fail(
-        "unknown",
-        e instanceof Error ? e.message : "Request failed",
-        startedAt,
-      );
+      fail("unknown", e instanceof Error ? e.message : "Request failed");
       return;
     }
 
     if (!result.ok) {
-      const code = mapErrorCode(result.error.code);
-      fail(code, result.error.message, startedAt);
+      fail(mapErrorCode(result.error.code), result.error.message);
       return;
     }
 
@@ -157,7 +150,7 @@ export function UrlBar({ isDirty = true, onSave }: UrlBarProps) {
       completeRequest(
         tabId,
         httpResponseBuilder(
-          handle?.requestId,
+          handle.requestId,
           request,
           result.response,
           startedAt,
@@ -168,96 +161,100 @@ export function UrlBar({ isDirty = true, onSave }: UrlBarProps) {
       fail(
         "unknown",
         e instanceof Error ? e.message : "Failed to process response",
-        startedAt,
       );
-    } finally {
-      setCurrentRequestId(null);
     }
   }
 
   function abort() {
-    if (!tabId || !currentRequestId) return;
-    abortRequest(tabId);
-    abortViaExtension(currentRequestId);
-    setCurrentRequestId(null);
+    // Aborts the request's AbortSignal, which cancels it on whichever
+    // transport (extension or direct fetch) is carrying it.
+    if (tabId) abortRequest(tabId);
   }
 
   function save() {
-    if (!path.trim()) {
-      return;
-    }
-    onSave?.(method, path.trim());
+    if (!tabId || !path.trim()) return;
+    markSaved(workspaceId, tabId);
   }
 
   return (
-    <div className="mb-0 flex gap-2 p-5 pb-0">
-      <div className="flex min-w-0 flex-1 items-center rounded-md border-0 focus-within:ring-0 focus-within:ring-ring">
-        <Select
-          onValueChange={(value) => setMethod(value as Method)}
-          value={method}
-        >
-          <SelectTrigger
-            className={cn(
-              "w-30 shrink-0 border-0 font-mono font-semibold text-xs shadow-none focus:ring-0",
-              METHOD_STYLES[method],
-            )}
+    <div className="p-5 pb-0">
+      <div className="flex gap-2">
+        <div className="flex min-w-0 flex-1 items-center rounded-md border-0 focus-within:ring-0 focus-within:ring-ring">
+          <Select
+            disabled={!tabId}
+            onValueChange={(value) => setMethod(value as Method)}
+            value={method}
           >
-            <SelectValue className="text-[10px]" />
-          </SelectTrigger>
+            <SelectTrigger
+              className={cn(
+                "w-30 shrink-0 border-0 font-mono font-semibold text-xs shadow-none focus:ring-0",
+                METHOD_STYLES[method],
+              )}
+            >
+              <SelectValue className="text-[10px]" />
+            </SelectTrigger>
 
-          <SelectContent className="max-w-30">
-            {METHODS.map((m) => (
-              <SelectItem className={cn(METHOD_STYLES[m])} key={m} value={m}>
-                {m}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectContent className="max-w-30">
+              {METHODS.map((m) => (
+                <SelectItem className={cn(METHOD_STYLES[m])} key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-        {/* <Separator orientation="vertical" */}
-        <Input
-          className="min-w-0 border-0 font-mono shadow-none focus-visible:ring-0"
-          onChange={(e) => setPath(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              send();
-            }
-          }}
-          placeholder="https://api.example.com/users"
-          style={{ fontSize: "12px" }}
-          value={path}
-        />
+          {/* <Separator orientation="vertical" */}
+          <Input
+            className="min-w-0 border-0 font-mono shadow-none focus-visible:ring-0"
+            disabled={!tabId}
+            onChange={(e) => setPath(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                send();
+              }
+            }}
+            placeholder="https://api.example.com/users"
+            style={{ fontSize: "12px" }}
+            value={path}
+          />
+        </div>
+
+        <ButtonGroup>
+          {isSending ? (
+            <Button
+              aria-label="Cancel request"
+              className="border-destructive py-4 text-destructive hover:border-destructive"
+              onClick={abort}
+              size="icon"
+              variant="outline"
+            >
+              <X className="size-4" />
+            </Button>
+          ) : (
+            <Button
+              className="border-primary py-4 hover:border-muted-foreground"
+              disabled={!tabId || !path.trim()}
+              onClick={send}
+              variant="outline"
+            >
+              Send
+            </Button>
+          )}
+          <Button
+            className="py-4"
+            disabled={!tabId || !isDirty || !path.trim()}
+            onClick={save}
+            variant="outline"
+          >
+            Save
+          </Button>
+        </ButtonGroup>
       </div>
-
-      <ButtonGroup>
-        {currentRequestId ? (
-          <Button
-            className="border-destructive py-4 text-destructive hover:border-destructive"
-            onClick={abort}
-            size="icon"
-            variant="outline"
-          >
-            <X className="size-4" />
-          </Button>
-        ) : (
-          <Button
-            className="border-primary py-4 hover:border-muted-foreground"
-            disabled={!path.trim()}
-            onClick={send}
-            variant="outline"
-          >
-            Send
-          </Button>
-        )}
-        <Button
-          className="py-4"
-          disabled={!isDirty || !path.trim() || !!currentRequestId}
-          onClick={save}
-          variant="outline"
-        >
-          Save
-        </Button>
-      </ButtonGroup>
+      {startError && (
+        <p className="mt-2 text-destructive text-xs" role="alert">
+          {startError}
+        </p>
+      )}
     </div>
   );
 }
