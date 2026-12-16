@@ -20,10 +20,12 @@
   "private": true,
   "scripts": {
     "check-types": "tsc --noEmit",
-    "db:generate": "prisma generate",
-    "db:push": "prisma db push",
-    "db:studio": "prisma studio",
-    "lint": "biome check ."
+    "db:generate": "prisma generate --config prisma7.config.ts",
+    "db:migrate:deploy": "prisma migrate deploy --config prisma7.config.ts",
+    "db:push": "prisma db push --config prisma7.config.ts",
+    "db:studio": "prisma studio --config prisma7.config.ts",
+    "lint": "biome check .",
+    "postinstall": "prisma generate --config prisma7.config.ts"
   },
   "type": "module",
   "types": "index.ts"
