@@ -3,7 +3,7 @@
 import { prisma } from "@tramus/db";
 
 // const ownerId = "33923283-a008-4e53-8b97-b11be654f1d9";
-const ownerId = "e66d9477-6efd-4871-ae54-4613d5cc6fbd";
+const ownerId = "ff1801bb-a3bc-4e86-a43f-b6e06868d7ed";
 
 const workspaceSelect = {
   id: true,
@@ -22,6 +22,12 @@ const endpointSelect = {
 } as const;
 
 export async function getWorkspaces() {
+  console.log("db host:", new URL(process.env.DATABASE_URL!).host);
+  console.log("ownerId:", ownerId);
+  console.log(
+    "user exists:",
+    await prisma.user.count({ where: { id: ownerId } }),
+  );
   return prisma.workspace.findMany({
     orderBy: { createdAt: "desc" },
     select: workspaceSelect,
