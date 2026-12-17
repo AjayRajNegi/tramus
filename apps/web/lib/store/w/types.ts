@@ -34,6 +34,18 @@ export type Endpoint = {
   name: string;
   definition: EndpointDraft;
   createdAt: number;
+  /** A "+" draft that hasn't been saved yet: hidden from the endpoint list and
+   * discarded when its last tab closes. */
+  unsaved?: boolean;
+  /** One level of grouping in the endpoint list. */
+  folder?: string;
+};
+
+/** What deleteEndpoint removed, so an Undo can put it back. */
+export type DeletedEndpoint = {
+  endpoint: Endpoint;
+  tabs: { tab: Tab; index: number; entry: DraftEntry }[];
+  activeTabId: TabId | null;
 };
 
 export type NodeOutcome =
@@ -116,10 +128,24 @@ export type RegistrySlice = {
 
   createEndpoint: (
     wsId: WorkspaceId,
-    input: { name?: string; definition: EndpointDraft },
+    input: {
+      name?: string;
+      definition: EndpointDraft;
+      unsaved?: boolean;
+      folder?: string;
+    },
   ) => EndpointId;
   renameEndpoint: (wsId: WorkspaceId, id: EndpointId, name: string) => void;
-  deleteEndpoint: (wsId: WorkspaceId, id: EndpointId) => void;
+  deleteEndpoint: (wsId: WorkspaceId, id: EndpointId) => DeletedEndpoint | null;
+  restoreEndpoint: (wsId: WorkspaceId, deleted: DeletedEndpoint) => void;
+  /** Copy an endpoint's saved definition into a new endpoint and open it. */
+  duplicateEndpoint: (wsId: WorkspaceId, id: EndpointId) => EndpointId | null;
+  setEndpointFolder: (
+    wsId: WorkspaceId,
+    id: EndpointId,
+    folder: string | null,
+  ) => void;
+  renameFolder: (wsId: WorkspaceId, from: string, to: string) => void;
 };
 
 export type ScenarioSlice = {
@@ -156,7 +182,11 @@ export type CanvasSlice = {
 export type EditorSlice = {
   openTab: (
     wsId: WorkspaceId,
-    input: { endpointId: EndpointId; scenarioId?: ScenarioId },
+    input: {
+      endpointId: EndpointId;
+      scenarioId?: ScenarioId;
+      seed?: DraftSeed;
+    },
   ) => TabId | null;
   closeTab: (wsId: WorkspaceId, tabId: TabId) => void;
   setActiveTab: (wsId: WorkspaceId, tabId: TabId | null) => void;

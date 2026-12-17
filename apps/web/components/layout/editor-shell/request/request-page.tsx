@@ -1,10 +1,14 @@
 "use client";
 
+import { FlaskConicalIcon, PlusIcon, SparklesIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authHeaderName, bodyIgnored } from "@/lib/request/prepare";
+import { openNewRequest, openSampleRequest } from "@/lib/request/run-request";
 import { selectActiveWorkspace } from "@/lib/store/w/selectors";
 import type { EndpointDraft } from "@/lib/store/w/tab.store.types";
+import type { Workspace } from "@/lib/store/w/types";
 import { useWorkspaceStore } from "@/lib/store/w/workspace.store";
 import { cn } from "@/lib/utils";
 import { useEnvironmentsDialog } from "../environments";
@@ -49,16 +53,7 @@ export function RequestPane() {
   const tabId = ws.activeTabId;
   const draft = tabId ? ws.drafts[tabId]?.draft : undefined;
 
-  if (!tabId || !draft) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-1 p-5 text-center">
-        <p className="text-sm">No request open</p>
-        <p className="text-muted-foreground text-xs">
-          Pick an endpoint from the sidebar, or press + (⌥T) to start a new one.
-        </p>
-      </div>
-    );
-  }
+  if (!tabId || !draft) return <NoRequestOpen ws={ws} />;
 
   const effectiveAuth =
     draft.authorization.type === "inherit"
@@ -175,6 +170,76 @@ export function RequestPane() {
           </TabsContent>
         </ScrollArea>
       </Tabs>
+    </div>
+  );
+}
+
+/**
+ * Shown when no tab is open. A workspace with no endpoints gets onboarding
+ * aimed at sending a first request within a minute.
+ */
+function NoRequestOpen({ ws }: { ws: Workspace }) {
+  const loadDemoData = useWorkspaceStore((s) => s.loadDemoData);
+  const empty = Object.values(ws.endpoints).every((e) => e.unsaved);
+  // The demo replaces the workspace's contents, so only offer it when there's
+  // nothing to lose.
+  const canLoadDemo =
+    Object.keys(ws.nodes).length === 0 &&
+    Object.keys(ws.environments).length === 0;
+
+  if (!empty) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center">
+        <div className="space-y-1">
+          <p className="text-sm">No request open</p>
+          <p className="text-muted-foreground text-xs">
+            Pick an endpoint from the sidebar, or start a new request.
+          </p>
+        </div>
+        <Button
+          onClick={() => openNewRequest(ws.id)}
+          size="sm"
+          variant="outline"
+        >
+          <PlusIcon className="size-3.5" />
+          New request
+          <kbd className="ml-1 text-[10px] text-muted-foreground">⌥T</kbd>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4 p-5 text-center">
+      <div className="space-y-1">
+        <p className="font-medium text-sm">Send your first request</p>
+        <p className="max-w-sm text-muted-foreground text-xs">
+          Try the built-in sample API to see a response straight away, or start
+          from scratch. You can also paste a cURL command into the URL bar of a
+          new request.
+        </p>
+      </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button onClick={() => openSampleRequest(ws.id)} size="sm">
+          <SparklesIcon className="size-3.5" />
+          Try a sample request
+        </Button>
+        <Button
+          onClick={() => openNewRequest(ws.id)}
+          size="sm"
+          variant="outline"
+        >
+          <PlusIcon className="size-3.5" />
+          New request
+          <kbd className="ml-1 text-[10px] text-muted-foreground">⌥T</kbd>
+        </Button>
+        {canLoadDemo && (
+          <Button onClick={() => loadDemoData(ws.id)} size="sm" variant="ghost">
+            <FlaskConicalIcon className="size-3.5" />
+            Load demo workspace
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

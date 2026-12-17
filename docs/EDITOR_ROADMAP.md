@@ -11,7 +11,7 @@ Tick items off as they ship. Priority: **P0** = needed for the MVP journey (requ
 1. ~~Fix editor bugs~~ ✅ (see [Done](#done))
 2. ~~Request editor features~~ ✅ (§2)
 3. ~~Response pane~~ ✅ (§3)
-4. Save workflow: dirty indicators on tabs + close prompts (§4)
+4. ~~Tabs, sidebars, UX and polish~~ ✅ (§4)
 5. Mock-side tabs: responses → rules → simulation (§1), plus "Use as mock response"
 
 ---
@@ -26,7 +26,7 @@ The editor builds **outgoing requests**. The requirements describe defining **mo
 - [ ] **P0** Path templates (`/users/:id`) with a Path Params table that fills in automatically; split `path` from `url` (new endpoints currently get `path: "http://localhost:3000"`)
 - [ ] **P0** Show each scenario's mock base URL with a copy button; toggle between "send to mock" and "send to real URL" (FR-MS)
 - [ ] **P0** Scenario actions in the left sidebar: create/fork a scenario there (fork is currently only in the endpoint menu)
-- [ ] **P1** Show archived scenarios as visibly different; show which scenario the current tab belongs to
+- [ ] **P1** Show which scenario the current tab belongs to (archived scenarios are now shown muted with an "archived" label)
 - [ ] **P0** Link the editor to the timeline/request log; at minimum a request history list per endpoint (FR-TL, FR-LG)
 - [ ] **P1** Undo/redo within the session (FR-ED)
 
@@ -55,23 +55,12 @@ Follow-ups found while building it:
 
 ## 4. Tabs, sidebars, UX and polish
 
-- [ ] **P1** Tab bar: method badge and an unsaved-changes dot on each tab
-- [ ] **P1** Ask before closing a tab with unsaved changes
-- [ ] **P2** Tab right-click menu (close others, duplicate)
-- [ ] **P2** Inline rename: double-click a tab or endpoint instead of opening a dialog
-- [ ] **P2** "+" tab: open an unsaved draft instead of creating a named endpoint immediately
-- [ ] **P1** Endpoint list: method badge for each endpoint
-- [ ] **P1** Endpoint list: search and filter
-- [ ] **P2** Endpoint list: group endpoints into folders
-- [ ] **P2** Endpoint list: add Duplicate to the menu
-- [ ] **P1** Confirmation or undo toast for deleting a workspace, deleting an endpoint and Reset
-- [ ] **P2** Create-workspace dialog: remove the "Product Catalog" default name
-- [ ] **P1** Keyboard access in the sidebars: clicking a workspace or scenario row (`onClick` on `SidebarMenuItem`) doesn't work from the keyboard, and the "⋯" menu only appears on hover (WCAG 2.1 AA)
-- [ ] **P1** Empty states and onboarding: empty states for no endpoints and no response, plus a sample "Send your first mock request" (success measure: first request within 60 seconds)
-- [ ] **P2** Layout: derive heights from the layout instead of hard-coding `100svh-90px` / `100svh-40px`
-- [ ] **P2** Layout: remember panel sizes between sessions
-- [x] **P2** Cleanup: new requests use `openNewRequest()` / `makeDraft` instead of the copied draft objects in `endpoint-bar.tsx` and `endpoint-rightbar.tsx`
-- [ ] **P2** Cleanup: remove the commented-out code and the unused `_isBinary` in `response-pane.tsx`
+Done on 2026-12-17 (see [Done](#done)). Follow-ups found while building it:
+
+- [ ] **P2** Drag to reorder tabs, and drag endpoints into folders
+- [ ] **P2** Right-click menu on endpoint rows (the "⋯" menu has the same actions)
+- [ ] **P2** Nested folders (one level for now)
+- [ ] **P2** Discarding an unsaved draft, like deleting an endpoint, leaves its timeline nodes pointing at a missing endpoint; decide how the canvas shows them
 
 ---
 
@@ -130,3 +119,23 @@ Response pane (2026-12-16):
 - [x] Side-by-side layout toggle (remembered between sessions)
 - [x] Timing: time to first byte and download time for both transports; DNS / connect / TLS when the browser exposes them
 - [x] Fixed: file and form-data bodies were dropped when sending without the extension
+
+Tabs, sidebars, UX and polish (2026-12-17):
+
+- [x] Tabs show the method and an unsaved-changes dot (the dot turns into × on hover)
+- [x] Closing a tab with unsaved changes asks Save / Don't save / Cancel (also for ⌥W, middle-click and multi-tab closes)
+- [x] Tab right-click menu: Rename, Duplicate, Close, Close others, Close tabs to the right, Close saved tabs, Close all
+- [x] Inline rename (double-click or F2) for tabs, endpoints, folders, workspaces and scenarios; the rename dialogs are gone
+- [x] "+" / ⌥T opens an unsaved draft: hidden from the endpoint list, discarded if closed untouched, named from its URL on first save (e.g. "GET /users")
+- [x] Endpoint list: method badges, unsaved-changes dot, search (method, name, URL or folder; Esc clears), count
+- [x] Endpoint list: one level of folders (Move to folder…, Remove from folder, collapse, rename by double-click)
+- [x] Endpoint menu: Duplicate, Discard changes, Fork scenario… (now works without an open tab)
+- [x] Deleting an endpoint shows an Undo toast; deleting the last endpoint is allowed
+- [x] Deleting or resetting a workspace asks for confirmation first
+- [x] Create-workspace dialog: empty name with a placeholder; Create is disabled until a name is typed
+- [x] Sidebar rows are real buttons (keyboard and screen reader), and their "⋯" menus show on keyboard focus as well as hover
+- [x] Onboarding: new and reset workspaces start empty and offer "Try a sample request" (built-in `/api/sample` route, sent at once), "New request" and "Load demo workspace"
+- [x] Empty states for no endpoints and no search matches
+- [x] Layout: the editor fills its container; the page sets `--footer-height` once instead of hard-coding `100svh-40px` / `100svh-90px`
+- [x] Layout: request/response split sizes are remembered per layout (stacked or side by side)
+- [x] Cleanup: commented-out code and the unused `_isBinary` were removed from `response-pane.tsx` (done in the response pane rewrite)

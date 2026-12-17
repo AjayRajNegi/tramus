@@ -13,7 +13,8 @@ export default function EndpointEditor() {
 
   return (
     <SidebarProvider
-      className="min-h-0"
+      // The footer is fixed, so everything above it is this much shorter.
+      className="min-h-0 [--footer-height:40px]"
       onOpenChange={setLeftOpen}
       open={leftOpen}
     >
@@ -24,7 +25,7 @@ export default function EndpointEditor() {
         onOpenChange={setRightOpen}
         open={rightOpen}
       >
-        <main className="h-[calc(100svh-40px)] min-w-0 flex-1 border-border border-r border-l">
+        <main className="h-[calc(100svh-var(--footer-height))] min-w-0 flex-1 border-border border-r border-l">
           <EditorShell />
         </main>
         <EndpointRightbar />

@@ -93,6 +93,22 @@ export function stripFileContents(draft: EndpointDraft): EndpointDraft {
 export const defaultEndpointName = (d: EndpointDraft) =>
   `${d.method} ${d.path || d.url}`;
 
+/** Name given to a "+" draft until it's saved or renamed. */
+export const UNTITLED_REQUEST = "Untitled request";
+
+/** "GET /users" from a draft, for naming a draft on its first save. */
+export function endpointNameFromDraft(d: EndpointDraft): string {
+  const url = d.url.trim().split(/[?#]/)[0] ?? "";
+  const withoutOrigin = url
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "")
+    .replace(/^\{\{[^}]*\}\}/, "");
+  const label =
+    withoutOrigin && withoutOrigin !== "/"
+      ? withoutOrigin
+      : url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "") || "request";
+  return `${d.method} ${label}`;
+}
+
 export function makeDraft(
   method: EndpointDraft["method"],
   path: string,

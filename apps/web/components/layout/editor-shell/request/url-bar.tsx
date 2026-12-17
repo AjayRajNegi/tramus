@@ -46,6 +46,11 @@ export function UrlBar() {
   const workspaceId = ws.id;
   const entry = tabId ? ws.drafts[tabId] : undefined;
   const draft = entry?.draft;
+  const tab = ws.tabs.find((t) => t.id === tabId);
+  // A "+" draft can be saved even before it's edited.
+  const unsaved = tab
+    ? (ws.endpoints[tab.endpointId]?.unsaved ?? false)
+    : false;
 
   const method = draft?.method ?? "GET";
   const path = draft?.url ?? "";
@@ -159,9 +164,9 @@ export function UrlBar() {
           )}
           <Button
             className="py-4"
-            disabled={!tabId || !isDirty || !path.trim()}
+            disabled={!tabId || !(isDirty || unsaved) || !path.trim()}
             onClick={() => tabId && saveTab(workspaceId, tabId)}
-            title="Save (⌘S)"
+            title={unsaved ? "Save to the endpoint list (⌘S)" : "Save (⌘S)"}
             variant="outline"
           >
             Save
