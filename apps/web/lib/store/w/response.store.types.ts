@@ -1,3 +1,7 @@
+import type { HttpMethod } from "./tab.store.types";
+/** How the request left the browser. */
+export type RequestTransport = "extension" | "direct";
+
 export type ResponseHeader = {
   key: string;
   value: string;
@@ -19,7 +23,7 @@ export const getStatusCategory = (status: number): StatusCategory => {
 };
 
 export type RequestSnapshot = {
-  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method: HttpMethod;
   url: string;
   headers: ResponseHeader[];
   bodyPreview?: string;
@@ -107,6 +111,7 @@ export type HttpResponse = {
   size: ResponseSize;
   timing: ResponseTiming;
   receivedAt: number;
+  transport?: RequestTransport;
 };
 
 export type RequestErrorCode =
@@ -126,6 +131,10 @@ export type RequestFailure = {
   message: string;
   duration: number;
   occurredAt: number;
+  /** Unset when the request failed before it was sent. */
+  transport?: RequestTransport;
+  /** The URL that was requested, for error hints. */
+  url?: string;
 };
 
 export type ResponseState =

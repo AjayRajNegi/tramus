@@ -309,7 +309,6 @@ export default function Canvas() {
                                     ).trim();
 
                                     if (!name) {
-                                      console.log("Name is required");
                                       return;
                                     }
 

@@ -3,6 +3,7 @@ import {
   revokeResponseUrl,
   stripFileContents,
 } from "./helpers";
+import type { Authorization } from "./tab.store.types";
 import type {
   DraftSeed,
   EndpointId,
@@ -20,87 +21,24 @@ import type {
 export const MAIN_SCENARIO_ID = "main";
 export const MAX_SCENARIOS = 20;
 
+/**
+ * A new, empty workspace: no endpoints and no tabs, so the editor shows its
+ * onboarding screen.
+ */
 export function createWorkspaceData(
   id: WorkspaceId,
   name: string,
   createdAt = Date.now(),
 ): Workspace {
   return {
+    activeEnvironmentId: null,
     activeScenarioId: MAIN_SCENARIO_ID,
-    activeTabId: "tab1",
+    activeTabId: null,
+    authorization: emptyAuthorization(),
     createdAt,
-    drafts: {
-      tab1: {
-        baseline: {
-          authorization: {
-            password: "",
-            token: "",
-            type: "none",
-            username: "",
-          },
-          body: {
-            form: [],
-            formData: [],
-            json: `{"key" :  "value"}`,
-            raw: "Hello",
-            type: "json",
-          },
-          headers: [],
-          method: "GET",
-          params: [],
-          path: "",
-          url: "http://localhost:8080",
-        },
-        draft: {
-          authorization: {
-            password: "",
-            token: "",
-            type: "none",
-            username: "",
-          },
-          body: {
-            form: [],
-            formData: [],
-            json: `{"key" :  "value"}`,
-            raw: "Hello",
-            type: "json",
-          },
-          headers: [],
-          method: "GET",
-          params: [],
-          path: "",
-          url: "http://localhost:8080",
-        },
-        status: "saved",
-      },
-    },
-    endpoints: {
-      endpoint1: {
-        createdAt: Date.now(),
-        definition: {
-          authorization: {
-            password: "",
-            token: "",
-            type: "none",
-            username: "",
-          },
-          body: {
-            form: [],
-            formData: [],
-            json: `{"key" :  "value"}`,
-            raw: "Hello",
-            type: "json",
-          },
-          headers: [],
-          method: "GET",
-          params: [],
-          path: "",
-          url: "http://localhost:8080",
-        },
-        id: "endpoint1",
-        name: "tab1",
-      },
-    },
+    drafts: {},
+    endpoints: {},
+    environments: {},
     id,
     name,
     nodes: {},
@@ -115,15 +53,28 @@ export function createWorkspaceData(
         name: "main",
       },
     },
-    tabs: [
-      {
-        endpointId: "endpoint1",
-        id: "tab1",
-        lastNodeId: null,
-        scenarioId: "main",
-      },
-    ],
+    tabs: [],
   };
+}
+
+const emptyAuthorization = (): Authorization => ({
+  password: "",
+  token: "",
+  type: "none",
+  username: "",
+});
+
+/**
+ * Fill in fields added after a workspace was persisted, so older saved data
+ * keeps loading. Mutates in place.
+ */
+export function upgradeWorkspace(w: Workspace): void {
+  w.environments ??= {};
+  if (w.activeEnvironmentId === undefined) w.activeEnvironmentId = null;
+  if (w.activeEnvironmentId && !w.environments[w.activeEnvironmentId]) {
+    w.activeEnvironmentId = null;
+  }
+  w.authorization ??= emptyAuthorization();
 }
 
 export function requireWs(s: WorkspaceStore, id: WorkspaceId): Workspace {

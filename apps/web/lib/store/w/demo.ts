@@ -1,5 +1,6 @@
 import { makeDraft, outcomeFromStatus } from "./helpers";
 import { createWorkspaceData, MAIN_SCENARIO_ID, openTabIn } from "./ops";
+import type { HttpMethod } from "./tab.store.types";
 import type {
   NodeId,
   NodeOutcome,
@@ -8,14 +9,13 @@ import type {
   WorkspaceId,
 } from "./types";
 
-type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+type Method = HttpMethod;
 
 export function createDemoWorkspace(
   id: WorkspaceId,
   name: string,
   createdAt = Date.now(),
 ): Workspace {
-  console.log("workspaceId", id);
   const w = createWorkspaceData(id, name, createdAt);
   const { endpoints, nodes, scenarios } = w;
   let clock = Date.UTC(2026, 9, 26, 9, 0, 0);

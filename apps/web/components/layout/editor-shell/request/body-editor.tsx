@@ -1,15 +1,37 @@
 "use client";
 
-import { json, jsonParseLinter } from "@codemirror/lang-json";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { linter } from "@codemirror/lint";
-import { EditorView } from "@codemirror/view";
-import { tags as t } from "@lezer/highlight";
-import CodeMirror from "@uiw/react-codemirror";
-import { FileIcon } from "lucide-react";
+import { html } from "@codemirror/lang-html";
+import { javascript } from "@codemirror/lang-javascript";
+import { json } from "@codemirror/lang-json";
+import { xml } from "@codemirror/lang-xml";
+import { type Diagnostic, linter } from "@codemirror/lint";
+import {
+  Decoration,
+  type DecorationSet,
+  type EditorView,
+  MatchDecorator,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@codemirror/view";
+import { MAX_REQUEST_FILE_BYTES } from "@tramus/protocol";
+import CodeMirror, { type Extension } from "@uiw/react-codemirror";
+import { AlertTriangleIcon, FileIcon } from "lucide-react";
 import * as React from "react";
-import type { BodyType, RequestBody } from "@/lib/store/w/tab.store.types";
+import { baseExtensions } from "@/lib/editor/codemirror";
+import { formatBytes, readFileValue, sizeError } from "@/lib/request/files";
+import {
+  jsonError as findJsonError,
+  prettifyJson,
+} from "@/lib/request/json-vars";
+import { useActiveVariables } from "@/lib/request/use-variables";
+import { VARIABLE_PATTERN, type Variables } from "@/lib/request/variables";
+import type {
+  BodyType,
+  RawLanguage,
+  RequestBody,
+} from "@/lib/store/w/tab.store.types";
 import { cn } from "@/lib/utils";
+import { FileDrop } from "./file-drop";
 import { FormDataEditor } from "./form-data-editor";
 import { KeyValueEditor } from "./key-value-editor";
 
@@ -28,6 +50,7 @@ type BodyEditorProps = {
   onChange: (value: RequestBody) => void;
   readOnly?: boolean;
   className?: string;
+  ignoredReason?: string | null;
 };
 
 const BODY_TYPES: { value: BodyType; label: string }[] = [
@@ -39,85 +62,101 @@ const BODY_TYPES: { value: BodyType; label: string }[] = [
   { label: "Form Data", value: "formdata" },
 ];
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const RAW_LANGUAGES: { value: RawLanguage; label: string }[] = [
+  { label: "Text", value: "text" },
+  { label: "XML", value: "xml" },
+  { label: "HTML", value: "html" },
+  { label: "JavaScript", value: "javascript" },
+  { label: "GraphQL", value: "graphql" },
+];
 
-const editorTheme = EditorView.theme({
-  ".cm-activeLine": { backgroundColor: "rgba(128,128,128,0.10)" },
-  ".cm-activeLineGutter": { backgroundColor: "transparent", opacity: 1 },
-  ".cm-content": { caretColor: "currentColor", padding: "8px 0" },
-  ".cm-foldPlaceholder": {
-    backgroundColor: "rgba(128,128,128,0.2)",
-    border: "none",
-    color: "inherit",
-  },
-  ".cm-gutters": {
-    backgroundColor: "transparent",
-    border: "none",
-    color: "inherit",
-    opacity: 0.45,
-  },
-  ".cm-lineNumbers .cm-gutterElement": { padding: "0 12px 0 16px" },
-  ".cm-nonmatchingBracket": { outline: "1px solid rgb(239,68,68)" },
-  ".cm-scroller": {
-    fontFamily:
-      "ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace",
-    lineHeight: "1.65",
-  },
-  "&": { backgroundColor: "transparent", fontSize: "13px" },
-  "&.cm-focused": { outline: "none" },
-  "&.cm-focused .cm-matchingBracket, .cm-matchingBracket": {
-    backgroundColor: "rgba(99,102,241,0.2)",
-    borderRadius: "2px",
-    outline: "1px solid rgb(99,102,241)",
-  },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
-    { backgroundColor: "rgba(99,102,241,0.25)" },
+const rawLanguageExtension: Record<RawLanguage, Extension[]> = {
+  graphql: [],
+  html: [html()],
+  javascript: [javascript()],
+  text: [],
+  xml: [xml()],
+};
+
+/** Marks {{variables}}: green when defined, red when not. */
+function variableHighlighter(vars: Variables): Extension {
+  const known = Decoration.mark({ class: "cm-var-known" });
+  const unknown = Decoration.mark({ class: "cm-var-unknown" });
+  const decorator = new MatchDecorator({
+    decoration: (m) => (Object.hasOwn(vars, m[1]) ? known : unknown),
+    regexp: new RegExp(VARIABLE_PATTERN.source, "g"),
+  });
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = decorator.createDeco(view);
+      }
+      update(update: ViewUpdate) {
+        this.decorations = decorator.updateDeco(update, this.decorations);
+      }
+    },
+    { decorations: (v) => v.decorations },
+  );
+}
+
+/** JSON linting that tolerates {{variables}}. */
+const jsonVariableLinter = linter((view): Diagnostic[] => {
+  const text = view.state.doc.toString();
+  const error = findJsonError(text);
+  if (!error) return [];
+  const from = Math.min(error.position ?? 0, text.length);
+  return [
+    {
+      from,
+      message: error.message,
+      severity: "error",
+      to: Math.min(from + 1, text.length),
+    },
+  ];
 });
-
-const highlightStyle = HighlightStyle.define([
-  { color: "#d946ef", tag: t.propertyName },
-  { color: "#818cf8", tag: t.string },
-  { color: "#f59e0b", tag: [t.number, t.integer, t.float] },
-  { color: "#14b8a6", tag: [t.bool, t.null] },
-  { color: "inherit", tag: [t.brace, t.squareBracket, t.punctuation] },
-]);
-
-const baseExtensions = [
-  editorTheme,
-  syntaxHighlighting(highlightStyle),
-  EditorView.lineWrapping,
-];
-
-const jsonExtensions = [
-  ...baseExtensions,
-  json(),
-  linter(jsonParseLinter() as unknown as Parameters<typeof linter>[0]),
-];
 
 export function BodyEditor({
   value,
   onChange,
   readOnly = false,
   className,
+  ignoredReason,
 }: BodyEditorProps) {
+  const vars = useActiveVariables();
+  const [fileError, setFileError] = React.useState<string | null>(null);
   const set = (patch: Partial<RequestBody>) => onChange({ ...value, ...patch });
 
-  const jsonError = React.useMemo(() => {
-    if (value.type !== "json" || !value.json.trim()) {
-      return null;
-    }
-    try {
-      JSON.parse(value.json);
-      return null;
-    } catch (e) {
-      return e instanceof Error ? e.message : "Invalid JSON";
-    }
-  }, [value.type, value.json]);
+  const rawLanguage = value.rawLanguage ?? "text";
+
+  const jsonError = React.useMemo(
+    () => (value.type === "json" ? findJsonError(value.json) : null),
+    [value.type, value.json],
+  );
+
+  const extensions = React.useMemo(
+    () => [
+      ...baseExtensions,
+      variableHighlighter(vars),
+      ...(value.type === "json"
+        ? [json(), jsonVariableLinter]
+        : rawLanguageExtension[rawLanguage]),
+    ],
+    [vars, value.type, rawLanguage],
+  );
 
   const prettify = () => {
-    try {
-      set({ json: JSON.stringify(JSON.parse(value.json), null, 2) });
-    } catch {}
+    const pretty = prettifyJson(value.json);
+    if (pretty !== null) set({ json: pretty });
+  };
+
+  const chooseFile = async (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    const error = sizeError(file.size, 0, MAX_REQUEST_FILE_BYTES);
+    setFileError(error);
+    if (error) return;
+    set({ file: await readFileValue(file) });
   };
 
   return (
@@ -129,7 +168,11 @@ export function BodyEditor({
     >
       {/* Type switcher */}
       <div className="flex items-center justify-between gap-2 border-accent/30 border-b bg-muted/50 px-2 py-1.5">
-        <div aria-label="Body type" className="flex gap-1" role="radiogroup">
+        <div
+          aria-label="Body type"
+          className="flex flex-wrap gap-1"
+          role="radiogroup"
+        >
           {BODY_TYPES.map((type) => {
             const active = value.type === type.value;
             return (
@@ -160,12 +203,40 @@ export function BodyEditor({
             className="rounded px-2 py-1 text-muted-foreground text-xs hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
             disabled={!value.json.trim() || jsonError !== null}
             onClick={prettify}
+            title="Prettify (⌘⇧F)"
             type="button"
           >
             Prettify
           </button>
         )}
+
+        {value.type === "raw" && (
+          <label className="flex items-center gap-1.5 text-muted-foreground text-xs">
+            Format
+            <select
+              className="rounded border border-accent/30 bg-background px-1.5 py-0.5 text-foreground text-xs"
+              disabled={readOnly}
+              onChange={(e) =>
+                set({ rawLanguage: e.target.value as RawLanguage })
+              }
+              value={rawLanguage}
+            >
+              {RAW_LANGUAGES.map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
+
+      {ignoredReason && value.type !== "none" && (
+        <div className="flex items-center gap-1.5 border-accent/30 border-b bg-amber-500/10 px-3 py-1.5 text-amber-700 text-xs dark:text-amber-400">
+          <AlertTriangleIcon className="size-3.5 shrink-0" />
+          {ignoredReason}
+        </div>
+      )}
 
       {/* Body */}
       {value.type === "none" && (
@@ -186,9 +257,6 @@ export function BodyEditor({
 
       {(value.type === "json" || value.type === "raw") && (
         <>
-          <div className="border-accent/30 border-b bg-muted/30 px-3 py-1.5 font-medium text-muted-foreground text-xs">
-            Raw Request Body
-          </div>
           <CodeMirror
             basicSetup={{
               autocompletion: false,
@@ -203,7 +271,7 @@ export function BodyEditor({
             }}
             className="min-h-[200px]"
             editable={!readOnly}
-            extensions={value.type === "json" ? jsonExtensions : baseExtensions}
+            extensions={extensions}
             height="auto"
             key={value.type}
             maxHeight="480px"
@@ -218,14 +286,14 @@ export function BodyEditor({
           />
           {jsonError && (
             <div className="truncate border-accent/30 border-t bg-destructive/5 px-3 py-1.5 text-destructive text-xs">
-              {jsonError}
+              {jsonError.message}
             </div>
           )}
         </>
       )}
 
       {value.type === "file" && (
-        <div className="p-3">
+        <div className="space-y-2 p-3">
           {value.file ? (
             <div className="flex items-center gap-3 rounded border bg-muted/30 p-3">
               <FileIcon className="size-6 text-muted-foreground" />
@@ -235,47 +303,30 @@ export function BodyEditor({
                 </div>
                 <div className="text-muted-foreground text-xs">
                   {value.file.type || "unknown"} -{" "}
-                  {(value.file.size / 1024).toFixed(1)} KB
+                  {formatBytes(value.file.size)}
                 </div>
               </div>
-              <button
-                className="text-muted-foreground text-sm hover:text-foreground"
-                onClick={() => set({ file: null })}
-                type="button"
-              >
-                Remove
-              </button>
+              {!readOnly && (
+                <button
+                  className="text-muted-foreground text-sm hover:text-foreground"
+                  onClick={() => set({ file: null })}
+                  type="button"
+                >
+                  Remove
+                </button>
+              )}
             </div>
           ) : (
-            <div className="space-y-3">
-              <input
-                className="block w-full text-muted-foreground text-sm file:mr-4 file:rounded file:border-0 file:bg-primary file:px-4 file:py-2 file:text-primary-foreground file:text-sm hover:file:bg-primary/90"
-                disabled={readOnly}
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  if (file.size > MAX_FILE_SIZE) {
-                    alert(
-                      `File size exceeds 20 MB limit. Selected file is ${(file.size / 1024 / 1024).toFixed(2)} MB.`,
-                    );
-                    return;
-                  }
-                  const base64 = await fileToBase64(file);
-                  set({
-                    file: {
-                      base64,
-                      name: file.name,
-                      size: file.size,
-                      type: file.type,
-                    },
-                  });
-                }}
-                type="file"
-              />
-              <p className="text-muted-foreground text-xs">
-                Maximum file size: 20 MB
-              </p>
-            </div>
+            <FileDrop
+              disabled={readOnly}
+              hint={`Up to ${formatBytes(MAX_REQUEST_FILE_BYTES)}`}
+              onFiles={chooseFile}
+            />
+          )}
+          {fileError && (
+            <p className="text-destructive text-xs" role="alert">
+              {fileError}
+            </p>
           )}
         </div>
       )}
@@ -289,17 +340,4 @@ export function BodyEditor({
       )}
     </div>
   );
-}
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const base64 = result.split(",")[1] || result;
-      resolve(base64);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
 }

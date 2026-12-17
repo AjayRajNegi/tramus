@@ -5,6 +5,7 @@ import {
   isBackgroundAbort,
   isBackgroundPing,
   isBackgroundRequest,
+  REQUEST_TIMEOUT_MS,
 } from "../node_modules/@tramus/protocol/index";
 
 const inFlightControllers = new Map<string, AbortController>();
@@ -31,7 +32,7 @@ export default defineBackground(() => {
           controller,
         );
 
-        execute(message.request, 30000, controller.signal)
+        execute(message.request, REQUEST_TIMEOUT_MS, controller.signal)
           .then((result) => {
             inFlightControllers.delete(message.request.id ?? "");
             const reply: BackgroundResponse = { result, type: "response" };

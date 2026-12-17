@@ -10,7 +10,7 @@ export function Footer({
   onToggleRight: () => void;
 }) {
   return (
-    <footer className="fixed bottom-0 left-0 z-20 flex h-[40px] w-screen items-center justify-between border-border border-t bg-background text-foreground">
+    <footer className="fixed bottom-0 left-0 z-20 flex h-(--footer-height) w-screen items-center justify-between border-border border-t bg-background text-foreground">
       <div className="flex items-center gap-1 pl-2">
         <Button
           aria-label="Toggle left sidebar"

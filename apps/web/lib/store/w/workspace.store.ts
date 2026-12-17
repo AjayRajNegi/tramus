@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
-import { failPendingNodes } from "./ops";
+import { failPendingNodes, upgradeWorkspace } from "./ops";
 import { createCanvasSlice } from "./slices/canvas.slice";
 import { createEditorSlice } from "./slices/editor.slice";
+import { createEnvironmentSlice } from "./slices/environment.slice";
 import { createRegistrySlice } from "./slices/registry.slice";
 import { createRequestSlice } from "./slices/request.slice";
 import { createScenarioSlice } from "./slices/scenario.slice";
@@ -16,6 +17,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
   persist(
     immer((...a) => ({
       ...createRegistrySlice(...a),
+      ...createEnvironmentSlice(...a),
       ...createScenarioSlice(...a),
       ...createCanvasSlice(...a),
       ...createEditorSlice(...a),
@@ -27,7 +29,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         const workspaces = p?.workspaces;
         if (!workspaces || Object.keys(workspaces).length === 0) return current;
 
-        for (const w of Object.values(workspaces)) failPendingNodes(w);
+        for (const w of Object.values(workspaces)) {
+          failPendingNodes(w);
+          upgradeWorkspace(w);
+        }
 
         const activeWorkspaceId =
           p?.activeWorkspaceId && workspaces[p.activeWorkspaceId]

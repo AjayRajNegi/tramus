@@ -1,16 +1,19 @@
 import {
   classifyMime,
+  MAX_RESPONSE_BYTES,
   mimeOf,
+  REQUEST_TIMEOUT_MS,
   type TramusRequest,
   type TramusResult,
 } from "@tramus/protocol";
-import { buildAuthorizationHeader } from "@/components/layout/editor-shell/request/auth-editor";
 import { isExtensionInstalled } from "@/lib/extension";
 import { sendViaExtension } from "@/lib/extension/client";
 import { buildMultipart } from "@/lib/helper/build-multipart";
 import type { EndpointDraft } from "@/lib/store/w/tab.store.types";
+import { prepareRequest } from "./prepare";
+import { resolveDraft, type VariableContext } from "./variables";
 
-const MAX_RESPONSE_SIZE = 20 * 1024 * 1024; // 20 MB
+const MAX_RESPONSE_SIZE = MAX_RESPONSE_BYTES;
 
 export function decodeBody(
   bytes: ArrayBuffer,
@@ -71,68 +74,33 @@ async function readBodyWithLimit(
   return { buffer: combined.buffer, truncated };
 }
 
-function toTramusRequest(draft: EndpointDraft): TramusRequest {
-  let headers: [string, string][] = [];
-
-  for (const h of draft.headers) {
-    if (h.enabled && h.key.trim() !== "") {
-      headers.push([h.key.trim(), h.value]);
-    }
-  }
-
-  const authHeader = buildAuthorizationHeader(draft.authorization);
-  if (authHeader) {
-    headers = headers.filter(([k]) => k.toLowerCase() !== "authorization");
-    headers.push(["Authorization", authHeader]);
-  }
+/**
+ * Build the wire request for a draft. Pass `ctx` to resolve {{variables}} and
+ * "inherit" auth first. Throws on an invalid URL.
+ */
+function toTramusRequest(
+  draft: EndpointDraft,
+  ctx?: VariableContext,
+): TramusRequest {
+  const prepared = prepareRequest(ctx ? resolveDraft(draft, ctx) : draft);
+  const headers = [...prepared.headers];
 
   let body: string | undefined;
   let bodyBase64: string | undefined;
-  if (draft.body.type === "json" && draft.body.json.trim()) {
-    body = draft.body.json;
-    if (!headers.some(([k]) => k.toLowerCase() === "content-type")) {
-      headers.push(["Content-Type", "application/json"]);
-    }
-  } else if (draft.body.type === "raw" && draft.body.raw.trim()) {
-    body = draft.body.raw;
-  } else if (draft.body.type === "form") {
-    const formData = new URLSearchParams();
-    for (const f of draft.body.form) {
-      if (f.enabled && f.key.trim() !== "") {
-        formData.append(f.key.trim(), f.value);
-      }
-    }
-    body = formData.toString() || undefined;
-    if (body && !headers.some(([k]) => k.toLowerCase() === "content-type")) {
-      headers.push(["Content-Type", "application/x-www-form-urlencoded"]);
-    }
-  } else if (draft.body.type === "file" && draft.body.file) {
-    bodyBase64 = draft.body.file.base64;
-    if (!headers.some(([k]) => k.toLowerCase() === "content-type")) {
-      headers.push([
-        "Content-Type",
-        draft.body.file.type || "application/octet-stream",
-      ]);
-    }
-  } else if (draft.body.type === "formdata") {
-    const multipart = buildMultipart(draft.body.formData ?? []);
-
+  const pb = prepared.body;
+  if (pb.kind === "text") {
+    body = pb.text;
+  } else if (pb.kind === "file") {
+    bodyBase64 = pb.file.base64;
+  } else if (pb.kind === "formdata") {
+    const multipart = buildMultipart(pb.rows);
     if (multipart) {
       bodyBase64 = multipart.base64;
-      headers = headers.filter(([k]) => k.toLowerCase() !== "content-type");
-      headers.push(["Content-Type", multipart.contentType]);
-    }
-  }
-
-  if (["GET", "HEAD"].includes(draft.method.toUpperCase())) {
-    body = undefined;
-    bodyBase64 = undefined;
-  }
-
-  const url = new URL(draft.url);
-  for (const p of draft.params) {
-    if (p.enabled && p.key.trim() !== "") {
-      url.searchParams.append(p.key.trim(), p.value);
+      const withoutType = headers.filter(
+        ([k]) => k.toLowerCase() !== "content-type",
+      );
+      headers.length = 0;
+      headers.push(...withoutType, ["Content-Type", multipart.contentType]);
     }
   }
 
@@ -140,28 +108,85 @@ function toTramusRequest(draft: EndpointDraft): TramusRequest {
     body,
     bodyBase64,
     headers,
-    method: draft.method,
-    url: url.toString(),
+    method: prepared.method,
+    url: prepared.url,
   };
 }
 
+/** How the request left the browser. */
+export type Transport = "extension" | "direct";
+
+/** Connection phases from the Resource Timing API, in ms (direct fetch only). */
+export type TimingPhases = {
+  dns?: number;
+  connect?: number;
+  tls?: number;
+};
+
+export type SendResult = TramusResult & {
+  requestId: string;
+  via: Transport;
+  phases?: TimingPhases;
+};
+
+/**
+ * DNS/connect/TLS times for a URL just fetched. Cross-origin servers only
+ * expose them with a `Timing-Allow-Origin` header; otherwise they read as 0
+ * and are left out.
+ */
+function resourcePhases(url: string): TimingPhases | undefined {
+  if (typeof performance === "undefined" || !performance.getEntriesByName) {
+    return undefined;
+  }
+  const entries = performance.getEntriesByName(url, "resource");
+  const e = entries[entries.length - 1] as
+    | PerformanceResourceTiming
+    | undefined;
+  if (!e) return undefined;
+  const ms = (n: number) => (n > 0 ? Math.round(n) : undefined);
+  const tls =
+    e.secureConnectionStart > 0
+      ? ms(e.connectEnd - e.secureConnectionStart)
+      : undefined;
+  return {
+    connect: ms(
+      (e.secureConnectionStart > 0 ? e.secureConnectionStart : e.connectEnd) -
+        e.connectStart,
+    ),
+    dns: ms(e.domainLookupEnd - e.domainLookupStart),
+    tls,
+  };
+}
+
+const base64ToBytes = (b64: string) =>
+  Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+type SendOptions = {
+  /** Aborting it cancels the request, whichever transport carries it. */
+  signal?: AbortSignal;
+  timeoutMs?: number;
+};
+
 export async function sendRequest(
   request: TramusRequest,
-  timeoutMs = 30000,
-): Promise<TramusResult & { requestId: string }> {
+  { signal, timeoutMs = REQUEST_TIMEOUT_MS }: SendOptions = {},
+): Promise<SendResult> {
   const requestId = request.id ?? crypto.randomUUID();
   const requestWithId = { ...request, id: requestId };
 
   const status = await isExtensionInstalled(500);
 
   if (status.installed) {
-    const result = await sendViaExtension(requestWithId, timeoutMs);
-    return { ...result, requestId };
+    const result = await sendViaExtension(requestWithId, timeoutMs, signal);
+    return { ...result, requestId, via: "extension" };
   }
 
   const start = performance.now();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort("timeout"), timeoutMs);
+  const onAbort = () => controller.abort("aborted");
+  if (signal?.aborted) onAbort();
+  signal?.addEventListener("abort", onAbort, { once: true });
 
   try {
     const url = new URL(request.url);
@@ -173,15 +198,21 @@ export async function sendRequest(
         },
         ok: false,
         requestId,
+        via: "direct",
       };
     }
 
-    const hasBody =
-      request.body !== undefined &&
-      !["GET", "HEAD"].includes(request.method.toUpperCase());
+    // File and multipart bodies arrive base64-encoded (bodyBase64); the
+    // direct path used to drop them.
+    const allowsBody = !["GET", "HEAD"].includes(request.method.toUpperCase());
+    const body = !allowsBody
+      ? undefined
+      : request.bodyBase64 !== undefined
+        ? base64ToBytes(request.bodyBase64)
+        : request.body;
 
     const res = await fetch(url, {
-      body: hasBody ? request.body : undefined,
+      body,
       cache: "no-store",
       credentials: "omit",
       headers: request.headers,
@@ -189,7 +220,7 @@ export async function sendRequest(
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
+    const ttfbMs = Math.round(performance.now() - start);
     const headers = [...res.headers.entries()];
     const kind = classifyMime(mimeOf(headers));
     const isBinary = kind === "image" || kind === "pdf" || kind === "binary";
@@ -202,6 +233,7 @@ export async function sendRequest(
 
     return {
       ok: true,
+      phases: resourcePhases(res.url || url.toString()),
       requestId,
       response: {
         body: isBinary
@@ -216,15 +248,25 @@ export async function sendRequest(
         statusText: res.statusText,
         timeMs: Math.round(performance.now() - start),
         truncated,
+        ttfbMs,
       },
+      via: "direct",
     };
   } catch (e) {
-    clearTimeout(timeoutId);
-    if (e instanceof DOMException && e.name === "AbortError") {
+    if (controller.signal.aborted && controller.signal.reason === "aborted") {
+      return {
+        error: { code: "ABORTED", message: "Request aborted" },
+        ok: false,
+        requestId,
+        via: "direct",
+      };
+    }
+    if (controller.signal.aborted) {
       return {
         error: { code: "TIMEOUT", message: "Request timed out" },
         ok: false,
         requestId,
+        via: "direct",
       };
     }
     return {
@@ -234,7 +276,11 @@ export async function sendRequest(
       },
       ok: false,
       requestId,
+      via: "direct",
     };
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener("abort", onAbort);
   }
 }
 

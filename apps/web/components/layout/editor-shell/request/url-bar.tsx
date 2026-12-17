@@ -1,12 +1,10 @@
 "use client";
 
-import type { TramusRequest, TramusResult } from "@tramus/protocol";
 import { cn } from "cn";
-import { X } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangleIcon, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -14,250 +12,202 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { abortViaExtension } from "@/lib/extension/client";
-import { httpResponseBuilder } from "@/lib/helper/http-response-builder";
-import { sendRequest, toTramusRequest } from "@/lib/request/send-request";
-import type { RequestErrorCode } from "@/lib/store/w/response.store.types";
-import { selectActiveWorkspace } from "@/lib/store/w/selectors";
+import { looksLikeCurl, parseCurl } from "@/lib/request/curl";
+import { METHOD_STYLES } from "@/lib/request/methods";
+import { abortTab, saveTab, sendTab } from "@/lib/request/run-request";
+import { unresolvedVariables, variableContext } from "@/lib/request/variables";
+import { paramsFromUrl } from "@/lib/store/w/helpers";
+import {
+  selectActiveWorkspace,
+  selectIsDirty,
+  selectIsSending,
+} from "@/lib/store/w/selectors";
+import { HTTP_METHODS, type HttpMethod } from "@/lib/store/w/tab.store.types";
 import { useWorkspaceStore } from "@/lib/store/w/workspace.store";
+import { useEnvironmentsDialog } from "../environments";
+import { CodeSnippetDialog } from "./code-snippet-dialog";
+import { VariableInput } from "./variable-input";
 
-const METHOD_STYLES: Record<string, string> = {
-  DELETE: "bg-red-500/10 text-red-600 dark:text-red-400",
-  GET: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  PATCH: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
-  POST: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  PUT: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-};
-const METHODS = ["GET", "POST", "PATCH", "DELETE", "PUT"] as const;
+const NO_TAB = "";
 
-type Method = (typeof METHODS)[number];
-
-type UrlBarProps = {
-  initialMethod?: Method;
-  initialPath?: string;
-  isDirty?: boolean;
-  onSave?: (method: Method, path: string) => void;
-};
-
-export function UrlBar({ isDirty = true, onSave }: UrlBarProps) {
+export function UrlBar() {
   const ws = useWorkspaceStore(selectActiveWorkspace);
+  const tabId = ws?.activeTabId ?? null;
   const updateDraft = useWorkspaceStore((s) => s.updateDraft);
-  const beginRequest = useWorkspaceStore((s) => s.beginRequest);
-  const completeRequest = useWorkspaceStore((s) => s.completeRequest);
-  const failRequest = useWorkspaceStore((s) => s.failRequest);
-  const abortRequest = useWorkspaceStore((s) => s.abortRequest);
-  const [currentRequestId, setCurrentRequestId] = useState<string | null>(null);
+  // In-flight state lives in the store, per tab.
+  const isSending = useWorkspaceStore(selectIsSending(tabId ?? NO_TAB));
+  const isDirty = useWorkspaceStore((s) =>
+    ws && tabId ? selectIsDirty(ws.id, tabId)(s) : false,
+  );
+  const openEnvironments = useEnvironmentsDialog((s) => s.open);
 
   if (!ws) return null;
 
   const workspaceId = ws.id;
-  const tabId = ws.activeTabId;
-  const drafts = ws.drafts;
-  const draft = tabId ? drafts[tabId]?.draft : undefined;
+  const entry = tabId ? ws.drafts[tabId] : undefined;
+  const draft = entry?.draft;
+  const tab = ws.tabs.find((t) => t.id === tabId);
+  // A "+" draft can be saved even before it's edited.
+  const unsaved = tab
+    ? (ws.endpoints[tab.endpointId]?.unsaved ?? false)
+    : false;
 
   const method = draft?.method ?? "GET";
-  const path = draft?.url ?? "http://localhost:3000";
+  const path = draft?.url ?? "";
+  const startError = entry?.status === "error" ? entry.error : undefined;
+  const missing = draft ? unresolvedVariables(draft, variableContext(ws)) : [];
+  const activeEnv = ws.activeEnvironmentId
+    ? ws.environments[ws.activeEnvironmentId]
+    : undefined;
 
   const setPath = (p: string) => {
     if (!tabId) return;
     updateDraft(workspaceId, tabId, (d) => {
       d.url = p;
+      d.params = paramsFromUrl(p, d.params);
     });
   };
 
-  const setMethod = (m: Method) => {
+  const setMethod = (m: HttpMethod) => {
     if (!tabId) return;
     updateDraft(workspaceId, tabId, (d) => {
       d.method = m;
     });
   };
 
-  function mapErrorCode(code: string): RequestErrorCode {
-    switch (code) {
-      case "INVALID_REQUEST":
-        return "invalid_url";
-      case "NETWORK":
-        return "network";
-      case "TIMEOUT":
-        return "timeout";
-      case "EXTENSION_ERROR":
-        return "unknown";
-      default:
-        return "unknown";
-    }
-  }
-
-  async function send() {
-    if (!path.trim() || !tabId) return;
-
-    const currentDraft = drafts[tabId]?.draft;
-    if (!currentDraft) return;
-
-    const fail = (
-      code: RequestErrorCode,
-      message: string,
-      startedAt: number,
-    ) => {
-      const now = Date.now();
-      failRequest(tabId, {
-        code,
-        duration: now - startedAt,
-        id: currentRequestId ?? "",
-        message,
-        occurredAt: now,
+  /** Pasting a `curl …` command fills in the whole request. */
+  const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData("text");
+    if (!tabId || !looksLikeCurl(text)) return;
+    e.preventDefault();
+    const parsed = parseCurl(text);
+    if (!parsed) {
+      toast.error("Couldn't read that cURL command", {
+        description: "It needs at least a URL.",
       });
-      setCurrentRequestId(null);
-    };
-
-    const startedAt = Date.now();
-
-    let handle: { requestId: string; nodeId: string } | undefined;
-    try {
-      handle = beginRequest(workspaceId, tabId);
-    } catch (e) {
-      fail(
-        "unknown",
-        e instanceof Error ? e.message : "Failed to start request",
-        startedAt,
-      );
       return;
     }
-    setCurrentRequestId(handle.requestId);
+    updateDraft(workspaceId, tabId, (d) => {
+      Object.assign(d, parsed);
+    });
+    toast.success("Imported from cURL");
+  };
 
-    let request: TramusRequest;
-    try {
-      console.log(currentDraft);
-      request = toTramusRequest(currentDraft);
-      console.log(request);
-    } catch {
-      fail("invalid_url", "Invalid URL", startedAt);
-      return;
-    }
-
-    let result: TramusResult & { requestId: string };
-    try {
-      result = await sendRequest(request);
-      setCurrentRequestId(handle?.requestId);
-    } catch (e) {
-      fail(
-        "unknown",
-        e instanceof Error ? e.message : "Request failed",
-        startedAt,
-      );
-      return;
-    }
-
-    if (!result.ok) {
-      const code = mapErrorCode(result.error.code);
-      fail(code, result.error.message, startedAt);
-      return;
-    }
-
-    try {
-      completeRequest(
-        tabId,
-        httpResponseBuilder(
-          handle?.requestId,
-          request,
-          result.response,
-          startedAt,
-          Date.now(),
-        ),
-      );
-    } catch (e) {
-      fail(
-        "unknown",
-        e instanceof Error ? e.message : "Failed to process response",
-        startedAt,
-      );
-    } finally {
-      setCurrentRequestId(null);
-    }
-  }
-
-  function abort() {
-    if (!tabId || !currentRequestId) return;
-    abortRequest(tabId);
-    abortViaExtension(currentRequestId);
-    setCurrentRequestId(null);
-  }
-
-  function save() {
-    if (!path.trim()) {
-      return;
-    }
-    onSave?.(method, path.trim());
-  }
+  const send = () => {
+    if (tabId) void sendTab(workspaceId, tabId);
+  };
 
   return (
-    <div className="mb-0 flex gap-2 p-5 pb-0">
-      <div className="flex min-w-0 flex-1 items-center rounded-md border-0 focus-within:ring-0 focus-within:ring-ring">
-        <Select
-          onValueChange={(value) => setMethod(value as Method)}
-          value={method}
-        >
-          <SelectTrigger
-            className={cn(
-              "w-30 shrink-0 border-0 font-mono font-semibold text-xs shadow-none focus:ring-0",
-              METHOD_STYLES[method],
-            )}
+    <div className="p-5 pb-0">
+      <div className="flex gap-2">
+        <div className="flex min-w-0 flex-1 items-center rounded-md border-0">
+          <Select
+            disabled={!tabId}
+            onValueChange={(value) => setMethod(value as HttpMethod)}
+            value={method}
           >
-            <SelectValue className="text-[10px]" />
-          </SelectTrigger>
+            <SelectTrigger
+              aria-label="Method"
+              className={cn(
+                "w-30 shrink-0 border-0 font-mono font-semibold text-xs shadow-none focus:ring-0",
+                METHOD_STYLES[method],
+              )}
+            >
+              <SelectValue className="text-[10px]" />
+            </SelectTrigger>
 
-          <SelectContent className="max-w-30">
-            {METHODS.map((m) => (
-              <SelectItem className={cn(METHOD_STYLES[m])} key={m} value={m}>
-                {m}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <SelectContent className="max-w-30">
+              {HTTP_METHODS.map((m) => (
+                <SelectItem className={cn(METHOD_STYLES[m])} key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-        {/* <Separator orientation="vertical" */}
-        <Input
-          className="min-w-0 border-0 font-mono shadow-none focus-visible:ring-0"
-          onChange={(e) => setPath(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              send();
-            }
-          }}
-          placeholder="https://api.example.com/users"
-          style={{ fontSize: "12px" }}
-          value={path}
-        />
+          <VariableInput
+            aria-label="Request URL"
+            className="min-w-0 border-0 font-mono text-[12px] shadow-none focus-visible:ring-0 md:text-[12px]"
+            disabled={!tabId}
+            onChange={setPath}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) send();
+            }}
+            onPaste={onPaste}
+            placeholder="https://api.example.com/users, or paste a cURL command"
+            spellCheck={false}
+            value={path}
+          />
+        </div>
+
+        <ButtonGroup>
+          {isSending ? (
+            <Button
+              aria-label="Cancel request"
+              className="border-destructive py-4 text-destructive hover:border-destructive"
+              onClick={() => tabId && abortTab(tabId)}
+              size="icon"
+              variant="outline"
+            >
+              <X className="size-4" />
+            </Button>
+          ) : (
+            <Button
+              className="border-primary py-4 hover:border-muted-foreground"
+              disabled={!tabId || !path.trim()}
+              onClick={send}
+              title="Send (⌘↵)"
+              variant="outline"
+            >
+              Send
+            </Button>
+          )}
+          <Button
+            className="py-4"
+            disabled={!tabId || !(isDirty || unsaved) || !path.trim()}
+            onClick={() => tabId && saveTab(workspaceId, tabId)}
+            title={unsaved ? "Save to the endpoint list (⌘S)" : "Save (⌘S)"}
+            variant="outline"
+          >
+            Save
+          </Button>
+          {draft && <CodeSnippetDialog draft={draft} workspace={ws} />}
+        </ButtonGroup>
       </div>
 
-      <ButtonGroup>
-        {currentRequestId ? (
-          <Button
-            className="border-destructive py-4 text-destructive hover:border-destructive"
-            onClick={abort}
-            size="icon"
-            variant="outline"
+      {startError && (
+        <p className="mt-2 text-destructive text-xs" role="alert">
+          {startError}
+        </p>
+      )}
+
+      {missing.length > 0 && (
+        <p className="mt-2 flex flex-wrap items-center gap-1 text-amber-700 text-xs dark:text-amber-400">
+          <AlertTriangleIcon className="size-3.5 shrink-0" />
+          {activeEnv ? (
+            <>Not defined in “{activeEnv.name}”:</>
+          ) : (
+            <>No environment selected, so these aren't filled in:</>
+          )}
+          {missing.map((name) => (
+            <code className="rounded bg-amber-500/10 px-1 font-mono" key={name}>
+              {`{{${name}}}`}
+            </code>
+          ))}
+          <button
+            className="underline underline-offset-2 hover:text-foreground"
+            onClick={() =>
+              openEnvironments({
+                id: ws.activeEnvironmentId,
+                kind: "environment",
+              })
+            }
+            type="button"
           >
-            <X className="size-4" />
-          </Button>
-        ) : (
-          <Button
-            className="border-primary py-4 hover:border-muted-foreground"
-            disabled={!path.trim()}
-            onClick={send}
-            variant="outline"
-          >
-            Send
-          </Button>
-        )}
-        <Button
-          className="py-4"
-          disabled={!isDirty || !path.trim() || !!currentRequestId}
-          onClick={save}
-          variant="outline"
-        >
-          Save
-        </Button>
-      </ButtonGroup>
+            Manage environments
+          </button>
+        </p>
+      )}
     </div>
   );
 }

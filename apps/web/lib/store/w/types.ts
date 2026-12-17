@@ -5,13 +5,27 @@ import type {
   RequestFailure,
   ResponseState,
 } from "./response.store.types";
-import type { DraftEntry, EndpointDraft } from "./tab.store.types";
+import type {
+  Authorization,
+  DraftEntry,
+  EndpointDraft,
+  KeyValue,
+} from "./tab.store.types";
 
 export type WorkspaceId = string;
 export type EndpointId = string;
 export type ScenarioId = string;
 export type NodeId = string;
 export type TabId = string;
+export type EnvironmentId = string;
+
+/** A named set of {{variables}}, e.g. "Local" or "Staging". */
+export type Environment = {
+  id: EnvironmentId;
+  name: string;
+  variables: KeyValue[];
+  createdAt: number;
+};
 
 export type Point = { x: number; y: number };
 
@@ -20,6 +34,18 @@ export type Endpoint = {
   name: string;
   definition: EndpointDraft;
   createdAt: number;
+  /** A "+" draft that hasn't been saved yet: hidden from the endpoint list and
+   * discarded when its last tab closes. */
+  unsaved?: boolean;
+  /** One level of grouping in the endpoint list. */
+  folder?: string;
+};
+
+/** What deleteEndpoint removed, so an Undo can put it back. */
+export type DeletedEndpoint = {
+  endpoint: Endpoint;
+  tabs: { tab: Tab; index: number; entry: DraftEntry }[];
+  activeTabId: TabId | null;
 };
 
 export type NodeOutcome =
@@ -70,6 +96,11 @@ export type Workspace = {
   tabs: Tab[];
   activeTabId: TabId | null;
   drafts: Record<TabId, DraftEntry>;
+
+  environments: Record<EnvironmentId, Environment>;
+  activeEnvironmentId: EnvironmentId | null;
+  /** Used by requests whose auth type is "inherit". */
+  authorization: Authorization;
 };
 
 export type RecordRequestInput = {
@@ -97,10 +128,24 @@ export type RegistrySlice = {
 
   createEndpoint: (
     wsId: WorkspaceId,
-    input: { name?: string; definition: EndpointDraft },
+    input: {
+      name?: string;
+      definition: EndpointDraft;
+      unsaved?: boolean;
+      folder?: string;
+    },
   ) => EndpointId;
   renameEndpoint: (wsId: WorkspaceId, id: EndpointId, name: string) => void;
-  deleteEndpoint: (wsId: WorkspaceId, id: EndpointId) => void;
+  deleteEndpoint: (wsId: WorkspaceId, id: EndpointId) => DeletedEndpoint | null;
+  restoreEndpoint: (wsId: WorkspaceId, deleted: DeletedEndpoint) => void;
+  /** Copy an endpoint's saved definition into a new endpoint and open it. */
+  duplicateEndpoint: (wsId: WorkspaceId, id: EndpointId) => EndpointId | null;
+  setEndpointFolder: (
+    wsId: WorkspaceId,
+    id: EndpointId,
+    folder: string | null,
+  ) => void;
+  renameFolder: (wsId: WorkspaceId, from: string, to: string) => void;
 };
 
 export type ScenarioSlice = {
@@ -137,7 +182,11 @@ export type CanvasSlice = {
 export type EditorSlice = {
   openTab: (
     wsId: WorkspaceId,
-    input: { endpointId: EndpointId; scenarioId?: ScenarioId },
+    input: {
+      endpointId: EndpointId;
+      scenarioId?: ScenarioId;
+      seed?: DraftSeed;
+    },
   ) => TabId | null;
   closeTab: (wsId: WorkspaceId, tabId: TabId) => void;
   setActiveTab: (wsId: WorkspaceId, tabId: TabId | null) => void;
@@ -177,7 +226,28 @@ export type RequestSlice = {
   clearResponse: (tabId: TabId) => void;
 };
 
+export type EnvironmentSlice = {
+  createEnvironment: (wsId: WorkspaceId, name: string) => EnvironmentId | null;
+  renameEnvironment: (
+    wsId: WorkspaceId,
+    id: EnvironmentId,
+    name: string,
+  ) => void;
+  deleteEnvironment: (wsId: WorkspaceId, id: EnvironmentId) => void;
+  setActiveEnvironment: (wsId: WorkspaceId, id: EnvironmentId | null) => void;
+  setEnvironmentVariables: (
+    wsId: WorkspaceId,
+    id: EnvironmentId,
+    variables: KeyValue[],
+  ) => void;
+  setWorkspaceAuthorization: (
+    wsId: WorkspaceId,
+    authorization: Authorization,
+  ) => void;
+};
+
 export type WorkspaceStore = RegistrySlice &
+  EnvironmentSlice &
   ScenarioSlice &
   CanvasSlice &
   EditorSlice &

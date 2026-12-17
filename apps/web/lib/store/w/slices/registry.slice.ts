@@ -1,11 +1,13 @@
 import { createDemoWorkspace } from "../demo";
 import {
+  clone,
   defaultEndpointName,
   normalizeDraft,
   revokeResponseUrl,
 } from "../helpers";
-import { createWorkspaceData, dropTab, requireWs } from "../ops";
+import { createWorkspaceData, dropTab, openTabIn, requireWs } from "../ops";
 import type {
+  DeletedEndpoint,
   RegistrySlice,
   SliceCreator,
   Workspace,
@@ -13,6 +15,9 @@ import type {
 } from "../types";
 
 const clean = (name: string, fallback: string) => name.trim() || fallback;
+
+const cleanFolder = (folder: string | null | undefined) =>
+  folder?.trim() || undefined;
 
 function clearRuntime(s: WorkspaceStore, w: Workspace) {
   for (const tab of w.tabs) {
@@ -42,17 +47,18 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
   return {
     activeWorkspaceId: first.id,
 
-    createEndpoint: (wsId, { name, definition }) => {
+    createEndpoint: (wsId, { name, definition, unsaved, folder }) => {
       const id = crypto.randomUUID();
       set((s) => {
         const w = requireWs(s, wsId);
         w.endpoints[id] = {
           createdAt: Date.now(),
           definition: normalizeDraft(definition),
+          folder: cleanFolder(folder),
           id,
           name: name?.trim() || defaultEndpointName(definition),
+          unsaved: unsaved || undefined,
         };
-        console.log(w.tabs.length);
       });
       return id;
     },
@@ -72,22 +78,28 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
 
     deleteEndpoint: (wsId, id) => {
       const w = get().workspaces[wsId];
-      if (!w?.endpoints[id]) return;
+      const endpoint = w?.endpoints[id];
+      if (!w || !endpoint) return null;
 
-      const tabIds = w.tabs.filter((t) => t.endpointId === id).map((t) => t.id);
-      for (const tabId of tabIds) get().abortRequest(tabId);
+      const deleted: DeletedEndpoint = {
+        activeTabId: w.activeTabId,
+        endpoint: clone(endpoint),
+        tabs: w.tabs.flatMap((tab, index) => {
+          const entry = w.drafts[tab.id];
+          return entry && tab.endpointId === id
+            ? [{ entry: clone(entry), index, tab: clone(tab) }]
+            : [];
+        }),
+      };
+      for (const { tab } of deleted.tabs) get().abortRequest(tab.id);
 
       set((s) => {
         const target = s.workspaces[wsId];
         if (!target) return;
-
-        if (Object.keys(target.endpoints).length <= 1) {
-          return;
-        }
-
-        for (const tabId of tabIds) dropTab(s, target, tabId);
+        for (const { tab } of deleted.tabs) dropTab(s, target, tab.id);
         delete target.endpoints[id];
       });
+      return deleted;
     },
 
     deleteWorkspace: (id) => {
@@ -114,6 +126,27 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
       return true;
     },
 
+    duplicateEndpoint: (wsId, id) => {
+      const w = get().workspaces[wsId];
+      const source = w?.endpoints[id];
+      if (!w || !source) return null;
+
+      const copyId = crypto.randomUUID();
+      set((s) => {
+        const target = s.workspaces[wsId];
+        if (!target) return;
+        target.endpoints[copyId] = {
+          createdAt: Date.now(),
+          definition: clone(source.definition),
+          folder: source.folder,
+          id: copyId,
+          name: `${source.name} copy`,
+        };
+        openTabIn(target, copyId, target.activeScenarioId);
+      });
+      return copyId;
+    },
+
     loadDemoData: (id) =>
       replaceContents(id, (w) =>
         createDemoWorkspace(w.id, w.name, w.createdAt),
@@ -124,6 +157,16 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
         const endpoint = s.workspaces[wsId]?.endpoints[id];
         const trimmed = name.trim();
         if (endpoint && trimmed) endpoint.name = trimmed;
+      }),
+
+    renameFolder: (wsId, from, to) =>
+      set((s) => {
+        const w = s.workspaces[wsId];
+        const next = cleanFolder(to);
+        if (!w || !next) return;
+        for (const e of Object.values(w.endpoints)) {
+          if (e.folder === from) e.folder = next;
+        }
       }),
 
     renameWorkspace: (id, name) =>
@@ -138,11 +181,38 @@ export const createRegistrySlice: SliceCreator<RegistrySlice> = (set, get) => {
         createWorkspaceData(w.id, w.name, w.createdAt),
       ),
 
+    restoreEndpoint: (wsId, deleted) =>
+      set((s) => {
+        const w = s.workspaces[wsId];
+        const { endpoint } = deleted;
+        if (!w || w.endpoints[endpoint.id]) return;
+
+        w.endpoints[endpoint.id] = clone(endpoint);
+        const tabs = [...deleted.tabs].sort((a, b) => a.index - b.index);
+        for (const { tab, index, entry } of tabs) {
+          if (!w.scenarios[tab.scenarioId]) continue;
+          if (w.tabs.some((t) => t.id === tab.id)) continue;
+          w.tabs.splice(Math.min(index, w.tabs.length), 0, clone(tab));
+          w.drafts[tab.id] = clone(entry);
+        }
+        const active = tabs.find((t) => t.tab.id === deleted.activeTabId);
+        if (active && w.drafts[active.tab.id]) {
+          w.activeTabId = active.tab.id;
+          w.activeScenarioId = active.tab.scenarioId;
+        }
+      }),
+
     setActiveWorkspace: (id) =>
       set((s) => {
         if (!s.workspaces[id] || s.activeWorkspaceId === id) return;
         s.activeWorkspaceId = id;
         s.selectedNodeId = null;
+      }),
+
+    setEndpointFolder: (wsId, id, folder) =>
+      set((s) => {
+        const endpoint = s.workspaces[wsId]?.endpoints[id];
+        if (endpoint) endpoint.folder = cleanFolder(folder);
       }),
     workspaces: { [first.id]: first },
   };

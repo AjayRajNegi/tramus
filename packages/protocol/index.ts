@@ -17,6 +17,8 @@ export type TramusResponse = {
   redirected: boolean;
   sizeBytes: number;
   timeMs: number;
+  /** Time until the response headers arrived (time to first byte). */
+  ttfbMs?: number;
   truncated?: boolean;
 };
 
@@ -85,6 +87,16 @@ export type ExtToWeb = ExtPong | ExtResponse;
 export type BackgroundRequest = { type: "request"; request: TramusRequest };
 export type BackgroundResponse = { type: "response"; result: TramusResult };
 export type BackgroundAbort = { type: "abort"; id: string };
+
+// Limits shared by the web app and the extension (PROJECT_REQUIREMENTS §8:
+// "Extension response size / timeout: 10 MB / 30s").
+export const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+/** Total size of files attached to one request (file body or form-data). */
+export const MAX_REQUEST_FILE_BYTES = 10 * 1024 * 1024;
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+export const formatLimit = (bytes: number) =>
+  `${Math.round(bytes / 1024 / 1024)} MB`;
 
 export const BRIDGE_SOURCE_WEB = "tramus-web" as const;
 

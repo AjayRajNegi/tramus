@@ -1,6 +1,7 @@
 import {
   BRIDGE_SOURCE_WEB,
   isExtToWeb,
+  REQUEST_TIMEOUT_MS,
   type TramusRequest,
   type TramusResult,
 } from "@tramus/protocol";
@@ -37,16 +38,36 @@ function ensureListener() {
 
 export function sendViaExtension(
   request: TramusRequest,
-  timeoutMs = 30000,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<TramusResult> {
   ensureListener();
-  const id = crypto.randomUUID();
+  // The bridge id must equal request.id: the background script keys its
+  // in-flight controllers by request.id, and abort messages carry this id.
+  const id = request.id ?? crypto.randomUUID();
+  const outgoing = { ...request, id };
 
   return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve({
+        error: { code: "ABORTED", message: "Request aborted" },
+        ok: false,
+      });
+      return;
+    }
+
+    const onAbort = () => abortViaExtension(id);
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    const settle = (result: TramusResult) => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+
     const timeoutId = setTimeout(() => {
-      const entry = pending.get(id);
-      if (entry) {
-        pending.delete(id);
+      if (pending.delete(id)) {
+        signal?.removeEventListener("abort", onAbort);
+        postAbort(id);
         resolve({
           error: { code: "TIMEOUT", message: "Request timed out" },
           ok: false,
@@ -54,14 +75,14 @@ export function sendViaExtension(
       }
     }, timeoutMs);
 
-    pending.set(id, { resolve, timeoutId });
+    pending.set(id, { resolve: settle, timeoutId });
 
     if (typeof window !== "undefined") {
       try {
         window.postMessage(
           {
             id,
-            request,
+            request: outgoing,
             source: BRIDGE_SOURCE_WEB,
             type: "request",
           },
@@ -70,7 +91,7 @@ export function sendViaExtension(
       } catch (error) {
         clearTimeout(timeoutId);
         pending.delete(id);
-        resolve({
+        settle({
           error: {
             code: "EXTENSION_ERROR",
             message:
@@ -81,6 +102,17 @@ export function sendViaExtension(
       }
     }
   });
+}
+
+function postAbort(id: string) {
+  try {
+    window.postMessage(
+      { id, source: BRIDGE_SOURCE_WEB, type: "abort" },
+      window.location.origin,
+    );
+  } catch {
+    // Ignore errors
+  }
 }
 
 export function abortViaExtension(id: string): void {
@@ -94,16 +126,5 @@ export function abortViaExtension(id: string): void {
       ok: false,
     });
   }
-  try {
-    window.postMessage(
-      {
-        id,
-        source: BRIDGE_SOURCE_WEB,
-        type: "abort",
-      },
-      window.location.origin,
-    );
-  } catch {
-    // Ignore errors
-  }
+  postAbort(id);
 }
