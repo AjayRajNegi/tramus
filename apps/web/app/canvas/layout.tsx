@@ -1,4 +1,6 @@
-import { TopBar } from "@/components/layout/bar/topbar";
+import { CanvasBar } from "@/components/canvas/canvas-bar";
+import { ConfirmHost } from "@/components/layout/editor-shell/confirm-host";
+import { Toaster } from "@/components/ui/sonner";
 
 export default function CanvasLayout({
   children,
@@ -7,8 +9,10 @@ export default function CanvasLayout({
 }) {
   return (
     <main className="flex h-dvh w-full flex-col overflow-hidden">
-      <TopBar />
+      <CanvasBar />
       <div className="min-h-0 flex-1">{children}</div>
+      <ConfirmHost />
+      <Toaster position="bottom-center" />
     </main>
   );
 }

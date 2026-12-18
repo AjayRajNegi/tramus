@@ -9,7 +9,7 @@ import {
 import type { CanvasSlice, SliceCreator } from "../types";
 
 export const createCanvasSlice: SliceCreator<CanvasSlice> = (set, get) => ({
-  addNode: (wsId, input) => {
+  addNode: (wsId, input, opts) => {
     const id = { value: "" };
     set((s) => {
       const w = requireWs(s, wsId);
@@ -29,13 +29,24 @@ export const createCanvasSlice: SliceCreator<CanvasSlice> = (set, get) => ({
         return;
       }
 
-      // Chain onto the scenario's latest step, like a sent request does.
-      const head = scenario.headNodeId;
-      const parentId = head && w.nodes[head] ? head : null;
+      // Chain onto the scenario's latest step, like a sent request does,
+      // unless a parent was picked (e.g. dropped onto a node).
+      const head =
+        scenario.headNodeId && w.nodes[scenario.headNodeId]
+          ? scenario.headNodeId
+          : null;
+      const requested = opts?.parentId;
+      const parentId =
+        requested === undefined || (requested && !w.nodes[requested])
+          ? head
+          : requested;
+
       id.value = createNode(w, scenario.id, parentId, input, {
         state: "planned",
       });
-      scenario.headNodeId = id.value;
+      // Branching off an earlier step doesn't move the scenario forward.
+      if (parentId === head) scenario.headNodeId = id.value;
+      if (opts?.position) w.positionOverrides[id.value] = opts.position;
       if (s.activeWorkspaceId === wsId) s.selectedNodeId = id.value;
     });
     return id.value;
@@ -70,6 +81,13 @@ export const createCanvasSlice: SliceCreator<CanvasSlice> = (set, get) => ({
         delete s.collapsed[id];
         if (s.selectedNodeId === id) s.selectedNodeId = null;
       }
+    }),
+
+  resetPositions: (wsId, ids) =>
+    set((s) => {
+      const w = s.workspaces[wsId];
+      if (!w) return;
+      for (const id of ids) delete w.positionOverrides[id];
     }),
 
   resolveNode: (wsId, id, outcome) =>

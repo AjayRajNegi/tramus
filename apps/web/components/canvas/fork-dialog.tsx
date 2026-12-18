@@ -15,7 +15,7 @@ import { Field, FieldError, FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export type ForkTarget = { nodeId: string; label: string };
+import type { ForkTarget } from "./canvas-ui-store";
 
 /**
  * One dialog for the whole sidebar. `onFork` returns an error message to show,

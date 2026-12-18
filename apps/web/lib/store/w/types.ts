@@ -158,6 +158,8 @@ export type ScenarioSlice = {
     opts?: { openTab?: boolean },
   ) => ForkResult;
   switchScenario: (wsId: WorkspaceId, id: ScenarioId) => void;
+  /** Make `nodeId` the step new requests in this scenario chain onto. */
+  setScenarioHead: (wsId: WorkspaceId, id: ScenarioId, nodeId: NodeId) => void;
   renameScenario: (wsId: WorkspaceId, id: ScenarioId, name: string) => void;
   archiveScenario: (wsId: WorkspaceId, id: ScenarioId) => void;
   restoreScenario: (wsId: WorkspaceId, id: ScenarioId) => void;
@@ -167,7 +169,15 @@ export type CanvasSlice = {
   selectedNodeId: NodeId | null;
   collapsed: Record<NodeId, boolean>;
 
-  addNode: (wsId: WorkspaceId, input: RecordRequestInput) => NodeId;
+  /**
+   * Put an endpoint on the active scenario's canvas. The parent defaults to
+   * the scenario's latest step; `position` pins where it is drawn.
+   */
+  addNode: (
+    wsId: WorkspaceId,
+    input: RecordRequestInput,
+    opts?: { parentId?: NodeId | null; position?: Point },
+  ) => NodeId;
   removeNode: (wsId: WorkspaceId, id: NodeId) => void;
   /** Remove several nodes in one update, re-parenting their children. */
   removeNodes: (wsId: WorkspaceId, ids: NodeId[]) => void;
@@ -183,6 +193,8 @@ export type CanvasSlice = {
   selectNode: (id: NodeId | null) => void;
   toggleCollapsed: (id: NodeId) => void;
   setNodePosition: (wsId: WorkspaceId, id: NodeId, pos: Point | null) => void;
+  /** Drop manual positions so these nodes go back to the auto-layout. */
+  resetPositions: (wsId: WorkspaceId, ids: NodeId[]) => void;
   setNodePositions: (
     wsId: WorkspaceId,
     positions: Record<NodeId, Point>,

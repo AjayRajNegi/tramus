@@ -5,7 +5,7 @@
 
 Line numbers refer to `app/canvas/page.tsx` as it was at review time, unless stated otherwise.
 
-> **Status (2026-12-18):** the bugs in section 1 are fixed, apart from two left open: the `TopBar` breadcrumb (1.15) and the hidden "+" button on touch devices (2.5). Deletion (1.6) now asks for confirmation; there is still no undo. The usability items in section 2 are not done yet.
+> **Status (2026-12-18):** everything in sections 1 and 2 is done. Deletion (1.6) asks for confirmation; there is still no undo. The blank breadcrumb (1.15) is fixed by a canvas-specific top bar (`components/canvas/canvas-bar.tsx`); the shared `TopBar` is unchanged. Two things behave slightly differently from what's written below: "Replay" (2.2) re-sends the step's tab in the active scenario, so a tab you've edited since sends its current request, not the old snapshot. And "Reset layout" (2.3) clears manual positions for every step on screen, including steps inherited from a parent scenario. Positions are shared between scenarios, so the parent's layout is reset too.
 
 ---
 
