@@ -104,6 +104,15 @@ export const createScenarioSlice: SliceCreator<ScenarioSlice> = (set) => ({
       sc.archived = false;
     }),
 
+  setScenarioHead: (wsId, id, nodeId) =>
+    set((s) => {
+      const w = s.workspaces[wsId];
+      const sc = w?.scenarios[id];
+      if (!w || !sc || sc.archived || !w.nodes[nodeId]) return;
+      sc.headNodeId = nodeId;
+      if (s.activeWorkspaceId === wsId) s.selectedNodeId = nodeId;
+    }),
+
   switchScenario: (wsId, id) =>
     set((s) => {
       const w = s.workspaces[wsId];

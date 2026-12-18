@@ -13,6 +13,7 @@ import type {
   ScenarioId,
   Tab,
   TabId,
+  TimelineNode,
   Workspace,
   WorkspaceId,
   WorkspaceStore,
@@ -75,6 +76,69 @@ export function upgradeWorkspace(w: Workspace): void {
     w.activeEnvironmentId = null;
   }
   w.authorization ??= emptyAuthorization();
+  repairNodeEndpointIds(w);
+  mergeDuplicateNodes(w);
+}
+
+/**
+ * The canvas used to record a tab id as a node's endpointId. Map those back to
+ * the tab's endpoint where the tab still exists.
+ */
+function repairNodeEndpointIds(w: Workspace): void {
+  for (const n of Object.values(w.nodes)) {
+    if (w.endpoints[n.endpointId]) continue;
+    const tab = w.tabs.find((t) => t.id === n.endpointId);
+    if (tab && w.endpoints[tab.endpointId]) n.endpointId = tab.endpointId;
+  }
+}
+
+/**
+ * A scenario holds one node per endpoint. Older data recorded a new node for
+ * every send; fold those into the earliest node, which keeps its place in the
+ * chain and takes the latest request and outcome.
+ */
+function mergeDuplicateNodes(w: Workspace): void {
+  const groups = new Map<string, TimelineNode[]>();
+  for (const n of Object.values(w.nodes)) {
+    const key = `${n.scenarioId}\u0000${n.endpointId}`;
+    const group = groups.get(key) ?? [];
+    group.push(n);
+    groups.set(key, group);
+  }
+
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.createdAt - b.createdAt);
+    const [keep, ...dupes] = group;
+    const latest = group[group.length - 1];
+    if (!keep || !latest) continue;
+
+    keep.requestSnapshot = latest.requestSnapshot;
+    keep.outcome = latest.outcome;
+    keep.requestId = latest.requestId;
+
+    for (const dupe of dupes) {
+      // Children and scenario heads fall back to the dupe's parent; tabs and
+      // replays point at the surviving node for the same endpoint.
+      for (const t of w.tabs)
+        if (t.lastNodeId === dupe.id) t.lastNodeId = keep.id;
+      for (const n of Object.values(w.nodes)) {
+        if (n.replayOf === dupe.id) n.replayOf = keep.id;
+      }
+      removeNodeIn(w, dupe.id);
+    }
+  }
+}
+
+/** The node that represents `endpointId` in a scenario, if it has one. */
+export function findScenarioNode(
+  w: Workspace,
+  scenarioId: ScenarioId,
+  endpointId: EndpointId,
+): TimelineNode | undefined {
+  return Object.values(w.nodes).find(
+    (n) => n.scenarioId === scenarioId && n.endpointId === endpointId,
+  );
 }
 
 export function requireWs(s: WorkspaceStore, id: WorkspaceId): Workspace {
@@ -88,13 +152,14 @@ export function createNode(
   scenarioId: ScenarioId,
   parentId: NodeId | null,
   input: RecordRequestInput,
+  outcome: NodeOutcome = { state: "pending" },
 ): NodeId {
   const id = crypto.randomUUID();
   w.nodes[id] = {
     createdAt: Date.now(),
     endpointId: input.endpointId,
     id,
-    outcome: { state: "pending" },
+    outcome,
     parentId,
     replayOf: input.replayOf,
     requestId: input.requestId,
