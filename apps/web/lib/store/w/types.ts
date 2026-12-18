@@ -49,6 +49,8 @@ export type DeletedEndpoint = {
 };
 
 export type NodeOutcome =
+  /** Placed on the canvas but never sent. */
+  | { state: "planned" }
   | { state: "pending" }
   | { state: "success"; status: number; durationMs: number }
   | { state: "failure"; status: number; durationMs: number }
@@ -167,6 +169,10 @@ export type CanvasSlice = {
 
   addNode: (wsId: WorkspaceId, input: RecordRequestInput) => NodeId;
   removeNode: (wsId: WorkspaceId, id: NodeId) => void;
+  /** Remove several nodes in one update, re-parenting their children. */
+  removeNodes: (wsId: WorkspaceId, ids: NodeId[]) => void;
+  /** Clear the parent of several nodes in one update. */
+  detachNodes: (wsId: WorkspaceId, ids: NodeId[]) => void;
   setParent: (
     wsId: WorkspaceId,
     childId: NodeId,
@@ -177,6 +183,10 @@ export type CanvasSlice = {
   selectNode: (id: NodeId | null) => void;
   toggleCollapsed: (id: NodeId) => void;
   setNodePosition: (wsId: WorkspaceId, id: NodeId, pos: Point | null) => void;
+  setNodePositions: (
+    wsId: WorkspaceId,
+    positions: Record<NodeId, Point>,
+  ) => void;
 };
 
 export type EditorSlice = {

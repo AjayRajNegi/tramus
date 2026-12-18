@@ -1,32 +1,13 @@
-import type { BuiltInNode, Node, NodeTypes } from "@xyflow/react";
-import { PositionLoggerNode } from "./PositionLoggerNode";
+import type { Node } from "@xyflow/react";
 
-export type PositionLoggerNodeType = Node<
-  {
-    label?: string;
-  },
-  "position-logger"
->;
+/** Width the auto-layout reserves for each node; the node renders at this width. */
+export const NODE_WIDTH = 220;
+export const NODE_HEIGHT = 70;
 
-export type AppNode = BuiltInNode | PositionLoggerNodeType;
+export type ApiNodeData = {
+  label: string;
+  /** Belongs to an ancestor scenario: shown for context, not editable here. */
+  inherited?: boolean;
+};
 
-export const initialNodes: AppNode[] = [
-  { data: { label: "wire" }, id: "a", position: { x: 0, y: 0 }, type: "input" },
-  {
-    data: { label: "drag me!" },
-    id: "b",
-    position: { x: -100, y: 100 },
-    type: "position-logger",
-  },
-  { data: { label: "your ideas" }, id: "c", position: { x: 100, y: 100 } },
-  {
-    data: { label: "with React Flow" },
-    id: "d",
-    position: { x: 0, y: 200 },
-    type: "output",
-  },
-];
-
-export const nodeTypes = {
-  "position-logger": PositionLoggerNode,
-} satisfies NodeTypes;
+export type ApiNode = Node<ApiNodeData, "api">;

@@ -1,5 +1,10 @@
-import { outcomeFromStatus, revokeBody, revokeResponseUrl } from "../helpers";
-import { createNode, resolveNodeIn } from "../ops";
+import {
+  outcomeFromStatus,
+  revokeBody,
+  revokeResponseUrl,
+  stripFileContents,
+} from "../helpers";
+import { createNode, findScenarioNode, resolveNodeIn } from "../ops";
 import type {
   NodeId,
   RequestSlice,
@@ -81,13 +86,27 @@ export const createRequestSlice: SliceCreator<RequestSlice> = (set) => ({
       }
       revokeResponseUrl(s.responses[tabId]);
 
-      const nodeId = createNode(w, scenario.id, scenario.headNodeId, {
-        endpointId: tab.endpointId,
-        replayOf: opts?.replayOf,
-        requestId,
-        snapshot: entry.draft,
-      });
-      scenario.headNodeId = nodeId;
+      // One node per endpoint per scenario: sending again updates it in
+      // place instead of adding another copy to the canvas.
+      const existing = findScenarioNode(w, scenario.id, tab.endpointId);
+      let nodeId: NodeId;
+      if (existing) {
+        existing.requestSnapshot = stripFileContents(entry.draft);
+        existing.requestId = requestId;
+        existing.outcome = { state: "pending" };
+        if (opts?.replayOf && opts.replayOf !== existing.id) {
+          existing.replayOf = opts.replayOf;
+        }
+        nodeId = existing.id;
+      } else {
+        nodeId = createNode(w, scenario.id, scenario.headNodeId, {
+          endpointId: tab.endpointId,
+          replayOf: opts?.replayOf,
+          requestId,
+          snapshot: entry.draft,
+        });
+        scenario.headNodeId = nodeId;
+      }
       tab.lastNodeId = nodeId;
       created.nodeId = nodeId;
 

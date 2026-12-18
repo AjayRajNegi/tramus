@@ -1,12 +1,11 @@
-import type { Edge, EdgeTypes } from "@xyflow/react";
+import type { Edge } from "@xyflow/react";
 import { hierarchy, tree } from "d3-hierarchy";
-import type { AppNode } from "../nodes";
-
-export const edgeTypes = {} satisfies EdgeTypes;
+import { type ApiNode, NODE_HEIGHT, NODE_WIDTH } from "../nodes";
 
 type StoredNode = {
   id?: string;
   parentId?: string | null;
+  createdAt?: number;
   endpointId?: string;
   requestSnapshot?: {
     method?: string;
@@ -26,9 +25,6 @@ type LayoutItem = {
   children: LayoutItem[];
 };
 
-const NODE_WIDTH = 220;
-const NODE_HEIGHT = 70;
-
 const HORIZONTAL_GAP = 100;
 const VERTICAL_GAP = 80;
 const PADDING = 40;
@@ -37,7 +33,7 @@ export function constructGraph(
   storeNodes: StoreNodes,
   positionOverrides: Record<string, { x: number; y: number }> = {},
 ): {
-  nodes: AppNode[];
+  nodes: ApiNode[];
   edges: Edge[];
 } {
   const records = Object.entries(storeNodes)
@@ -45,7 +41,12 @@ export function constructGraph(
       id: record.id ?? key,
       record,
     }))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    // Creation order, so siblings line up the way they were added.
+    .sort(
+      (a, b) =>
+        (a.record.createdAt ?? 0) - (b.record.createdAt ?? 0) ||
+        a.id.localeCompare(b.id),
+    );
 
   if (records.length === 0) {
     return { edges: [], nodes: [] };
@@ -135,7 +136,7 @@ export function constructGraph(
 
   const minY = Math.min(...positionedNodes.map((node) => node.y));
 
-  const nodes: AppNode[] = positionedNodes.map((node) => {
+  const nodes: ApiNode[] = positionedNodes.map((node) => {
     const { id, record } = node.data;
     // biome-ignore lint/style/noNonNullAssertion: suppress
     const value = record!;

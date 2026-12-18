@@ -5,10 +5,8 @@ import {
   type Connection,
   ConnectionMode,
   type Edge,
-  Handle,
-  type Node,
-  type NodeProps,
-  Position,
+  type OnBeforeDelete,
+  type OnDelete,
   ReactFlow,
   useEdgesState,
   useNodesState,
@@ -16,7 +14,13 @@ import {
 import "@xyflow/react/dist/style.css";
 
 import { ChevronRight, FolderOpen, GitBranch, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { nodeTypes } from "@/components/canvas/api-node";
+import {
+  DeleteNodesDialog,
+  type DeleteRequest,
+} from "@/components/canvas/delete-nodes-dialog";
+import { ForkDialog, type ForkTarget } from "@/components/canvas/fork-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -25,28 +29,23 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Field, FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { constructGraph } from "@/lib/helper/canvas/edges";
-import { getAncestry } from "@/lib/store/w/graph";
+import type { ApiNode } from "@/lib/helper/canvas/nodes";
+import { getAncestry, getScenarioHistory } from "@/lib/store/w/graph";
 import { stripFileContents } from "@/lib/store/w/helpers";
 import { selectActiveWorkspace } from "@/lib/store/w/selectors";
-import type { EndpointDraft } from "@/lib/store/w/tab.store.types";
+import type {
+  Endpoint,
+  NodeId,
+  Point,
+  Scenario,
+  TimelineNode,
+  Workspace,
+} from "@/lib/store/w/types";
 import { useWorkspaceStore } from "@/lib/store/w/workspace.store";
 
 const METHOD_STYLE: Record<string, string> = {
@@ -57,104 +56,254 @@ const METHOD_STYLE: Record<string, string> = {
   PUT: "text-sky-700 dark:text-sky-400",
 };
 
-type ApiNodeData = { label: string };
-type ApiNode = Node<ApiNodeData, "api">;
+const NO_NODES: Record<NodeId, TimelineNode> = {};
+const NO_POSITIONS: Record<NodeId, Point> = {};
+const NO_SCENARIOS: Record<string, Scenario> = {};
+const NO_ENDPOINTS: Record<string, Endpoint> = {};
 
-function ApiNodeComponent({ data }: NodeProps<ApiNode>) {
-  return (
-    <div className="rounded border bg-background px-4 py-2 text-sm">
-      <Handle id="top" position={Position.Top} type="source" />
-      {data.label}
-      <Handle id="bottom" position={Position.Bottom} type="source" />
-    </div>
-  );
-}
-
-export const nodeTypes = { api: ApiNodeComponent };
+const errorMessage = (e: unknown) =>
+  e instanceof Error ? e.message : "Something went wrong.";
 
 export default function Canvas() {
-  const ws = useWorkspaceStore(selectActiveWorkspace);
+  // The selector is typed as always present, but the active id can point at
+  // nothing before the persisted store loads.
+  const ws = useWorkspaceStore(selectActiveWorkspace) as Workspace | undefined;
   const addNode = useWorkspaceStore((s) => s.addNode);
   const setParent = useWorkspaceStore((s) => s.setParent);
-  const removeNode = useWorkspaceStore((s) => s.removeNode);
-  const setNodePosition = useWorkspaceStore((s) => s.setNodePosition);
+  const removeNodes = useWorkspaceStore((s) => s.removeNodes);
+  const detachNodes = useWorkspaceStore((s) => s.detachNodes);
+  const setNodePositions = useWorkspaceStore((s) => s.setNodePositions);
   const fork = useWorkspaceStore((s) => s.fork);
   const switchScenario = useWorkspaceStore((s) => s.switchScenario);
 
   const workspaceId = ws?.id;
-  const storeNodes = ws?.nodes ?? {};
+  const storeNodes = ws?.nodes ?? NO_NODES;
   const activeScenarioId = ws?.activeScenarioId;
-  const positionOverrides = ws?.positionOverrides ?? {};
-  const scenarios = ws?.scenarios ?? {};
-  const drafts = ws?.drafts ?? {};
+  const positionOverrides = ws?.positionOverrides ?? NO_POSITIONS;
+  const scenarios = ws?.scenarios ?? NO_SCENARIOS;
+  const endpoints = ws?.endpoints ?? NO_ENDPOINTS;
 
-  const scenarioNodes = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(storeNodes).filter(
-          ([, n]) => n.scenarioId === activeScenarioId,
-        ),
+  const activeScenario = activeScenarioId
+    ? scenarios[activeScenarioId]
+    : undefined;
+  const readOnly = activeScenario?.archived ?? false;
+  const headNodeId = activeScenario?.headNodeId ?? null;
+
+  // The scenario's own nodes plus everything they descend from. A fork owns
+  // no nodes at first, so without its lineage the canvas would be empty.
+  const { visibleNodes, inheritedIds } = useMemo(() => {
+    const visible: Record<NodeId, TimelineNode> = {};
+    const inherited = new Set<NodeId>();
+    const include = (id: NodeId) => {
+      for (const ancestorId of getAncestry(storeNodes, id)) {
+        const node = storeNodes[ancestorId];
+        if (!node || visible[ancestorId]) continue;
+        visible[ancestorId] = node;
+        if (node.scenarioId !== activeScenarioId) inherited.add(ancestorId);
+      }
+    };
+
+    if (headNodeId) include(headNodeId);
+    for (const node of Object.values(storeNodes)) {
+      if (node.scenarioId === activeScenarioId) include(node.id);
+    }
+    return { inheritedIds: inherited, visibleNodes: visible };
+  }, [storeNodes, activeScenarioId, headNodeId]);
+
+  const graph = useMemo(() => {
+    const { nodes, edges } = constructGraph(visibleNodes, positionOverrides);
+    return {
+      // Inherited steps belong to another scenario's history: show them, but
+      // don't let this scenario delete them or change their parent.
+      edges: edges.map((e) => ({
+        ...e,
+        deletable: !readOnly && !inheritedIds.has(e.target),
+      })),
+      nodes: nodes.map(
+        (n): ApiNode => ({
+          ...n,
+          data: {
+            ...n.data,
+            inherited: inheritedIds.has(n.id),
+            // The endpoint's name; "METHOD url" only if it has been deleted.
+            label: nodeLabel(endpoints, visibleNodes[n.id], n.data.label),
+          },
+          deletable: !readOnly && !inheritedIds.has(n.id),
+        }),
       ),
-    [storeNodes, activeScenarioId],
-  );
+    };
+  }, [visibleNodes, positionOverrides, inheritedIds, readOnly, endpoints]);
 
-  const graph = useMemo(
-    () => constructGraph(scenarioNodes, positionOverrides),
-    [scenarioNodes, positionOverrides],
-  );
-
-  const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState<ApiNode>(graph.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(graph.edges);
 
+  // Sync from the store without throwing away React Flow's own state
+  // (selection, measured size, a drag in progress).
   useEffect(() => {
-    setNodes(graph.nodes);
-    setEdges(graph.edges);
+    setNodes((prev) => {
+      const byId = new Map(prev.map((n) => [n.id, n]));
+      return graph.nodes.map((n) => {
+        const old = byId.get(n.id);
+        if (!old) return n;
+        return {
+          ...n,
+          dragging: old.dragging,
+          measured: old.measured,
+          position: old.dragging ? old.position : n.position,
+          selected: old.selected,
+        };
+      });
+    });
+    setEdges((prev) => {
+      const selected = new Set(prev.filter((e) => e.selected).map((e) => e.id));
+      return graph.edges.map((e) =>
+        selected.has(e.id) ? { ...e, selected: true } : e,
+      );
+    });
   }, [graph, setNodes, setEdges]);
 
-  const isValidConnection = useCallback((c: Connection | Edge) => {
-    const link = resolveLink(c as Connection);
-    if (!link) return false;
-    const state = useWorkspaceStore.getState();
-    const activeWs = state.workspaces[state.activeWorkspaceId];
-    const nodes = activeWs?.nodes ?? {};
-    return !getAncestry(nodes, link.parentId).includes(link.childId); // no cycles
-  }, []);
+  const isValidConnection = useCallback(
+    (c: Connection | Edge) => {
+      if (readOnly) return false;
+      const link = resolveLink(c);
+      if (!link) return false;
+      if (inheritedIds.has(link.childId)) return false; // another scenario's history
+      const state = useWorkspaceStore.getState();
+      const current = state.workspaces[state.activeWorkspaceId]?.nodes ?? {};
+      return !getAncestry(current, link.parentId).includes(link.childId); // no cycles
+    },
+    [readOnly, inheritedIds],
+  );
 
   const onConnect = useCallback(
     (c: Connection) => {
       const link = resolveLink(c);
-      if (link && workspaceId)
+      if (link && workspaceId) {
         setParent(workspaceId, link.childId, link.parentId);
+      }
     },
     [workspaceId, setParent],
   );
 
-  const onEdgesDelete = useCallback(
-    (deleted: Edge[]) =>
-      deleted.forEach((e) => {
-        workspaceId && setParent(workspaceId, e.target, null);
-      }),
-    [workspaceId, setParent],
+  // --- Deleting ---------------------------------------------------------
+  const [deleteRequest, setDeleteRequest] = useState<DeleteRequest | null>(
+    null,
+  );
+  const pendingDelete = useRef<((ok: boolean) => void) | null>(null);
+
+  const answerDelete = useCallback((confirmed: boolean) => {
+    pendingDelete.current?.(confirmed);
+    pendingDelete.current = null;
+    setDeleteRequest(null);
+  }, []);
+
+  const onBeforeDelete: OnBeforeDelete<ApiNode, Edge> = useCallback(
+    async ({ nodes: doomed }) => {
+      if (doomed.length === 0) return true; // edges only: cheap to redraw
+      if (pendingDelete.current) return false; // a confirmation is already open
+
+      const ids = new Set(doomed.map((n) => n.id));
+      const state = useWorkspaceStore.getState();
+      const w = state.workspaces[state.activeWorkspaceId];
+      const affectedScenarios = w
+        ? Object.values(w.scenarios)
+            .filter(
+              (sc) =>
+                sc.id !== w.activeScenarioId &&
+                getScenarioHistory(w, sc.id).some((id) => ids.has(id)),
+            )
+            .map((sc) => sc.name)
+        : [];
+
+      return new Promise<boolean>((resolve) => {
+        pendingDelete.current = resolve;
+        setDeleteRequest({ affectedScenarios, count: ids.size });
+      });
+    },
+    [],
   );
 
-  const onNodesDelete = useCallback(
-    (deleted: { id: string }[]) =>
-      deleted.forEach((n) => {
-        workspaceId && removeNode(workspaceId, n.id);
-      }),
-    [workspaceId, removeNode],
+  // One callback with both lists: React Flow removes a node's edges before the
+  // node itself, and treating those as separate "detach" actions would orphan
+  // the children instead of reattaching them to the deleted node's parent.
+  const onDelete: OnDelete<ApiNode, Edge> = useCallback(
+    ({ nodes: deletedNodes, edges: deletedEdges }) => {
+      if (!workspaceId) return;
+      const ids = new Set(deletedNodes.map((n) => n.id));
+      if (ids.size > 0) removeNodes(workspaceId, [...ids]);
+
+      const detached = deletedEdges
+        .filter((e) => !ids.has(e.source) && !ids.has(e.target))
+        .map((e) => e.target);
+      if (detached.length > 0) detachNodes(workspaceId, detached);
+    },
+    [workspaceId, removeNodes, detachNodes],
   );
 
-  const addEndpoint = (endpointId: string, draft: EndpointDraft) =>
-    workspaceId &&
+  // --- Dragging ---------------------------------------------------------
+  const savePositions = useCallback(
+    (_: unknown, moved: ApiNode[]) => {
+      if (!workspaceId || moved.length === 0) return;
+      setNodePositions(
+        workspaceId,
+        Object.fromEntries(moved.map((n) => [n.id, n.position])),
+      );
+    },
+    [workspaceId, setNodePositions],
+  );
+
+  // --- Forking ----------------------------------------------------------
+  const [forkTarget, setForkTarget] = useState<ForkTarget | null>(null);
+
+  const forkNode = (nodeId: string, name: string): string | null => {
+    if (!workspaceId) return "No workspace is open.";
+    try {
+      fork(workspaceId, { nodeId }, name);
+      return null;
+    } catch (e) {
+      return errorMessage(e);
+    }
+  };
+
+  // --- Endpoint library ------------------------------------------------
+  const endpointList = useMemo(
+    () =>
+      Object.values(endpoints)
+        .filter((e) => !e.unsaved)
+        .sort((a, b) => a.createdAt - b.createdAt),
+    [endpoints],
+  );
+
+  // Endpoints this scenario already has a node for (one node per endpoint).
+  const endpointsOnCanvas = useMemo(
+    () =>
+      new Set(
+        Object.values(visibleNodes)
+          .filter((n) => n.scenarioId === activeScenarioId)
+          .map((n) => n.endpointId),
+      ),
+    [visibleNodes, activeScenarioId],
+  );
+
+  const addEndpoint = (endpoint: Endpoint) => {
+    if (!workspaceId || readOnly || endpointsOnCanvas.has(endpoint.id)) return;
     addNode(workspaceId, {
-      endpointId,
+      endpointId: endpoint.id,
       requestId: crypto.randomUUID(),
-      snapshot: stripFileContents(draft),
+      snapshot: stripFileContents(endpoint.definition),
     });
+  };
 
-  const forkNode = (nodeId: string, name: string) =>
-    workspaceId && fork(workspaceId, { nodeId }, name);
+  // --- Scenario list ----------------------------------------------------
+  const [showArchived, setShowArchived] = useState(false);
+  const scenarioList = Object.values(scenarios).sort(
+    (a, b) => a.createdAt - b.createdAt,
+  );
+  const liveScenarios = scenarioList.filter((sc) => !sc.archived);
+  const archivedCount = scenarioList.length - liveScenarios.length;
+  const shownScenarios = scenarioList.filter(
+    (sc) => !sc.archived || showArchived || sc.id === activeScenarioId,
+  );
 
   if (!ws) return null;
 
@@ -170,15 +319,15 @@ export default function Canvas() {
             isValidConnection={isValidConnection}
             key={activeScenarioId}
             nodes={nodes}
+            nodesConnectable={!readOnly}
             nodeTypes={nodeTypes}
+            onBeforeDelete={onBeforeDelete}
             onConnect={onConnect}
+            onDelete={onDelete}
             onEdgesChange={onEdgesChange}
-            onEdgesDelete={onEdgesDelete}
-            onNodeDragStop={(_, node) =>
-              setNodePosition(ws.id, node.id, node.position)
-            }
+            onNodeDragStop={(e, _node, moved) => savePositions(e, moved)}
             onNodesChange={onNodesChange}
-            onNodesDelete={onNodesDelete}
+            onSelectionDragStop={savePositions}
           >
             <Background />
             {/* <MiniMap className="bg-background" /> */}
@@ -186,19 +335,22 @@ export default function Canvas() {
           </ReactFlow>
         </div>
       </section>
-      {/* Endpoints sidebar */}
+
+      {/* Scenarios + endpoints sidebar */}
       <aside className="flex w-80 shrink-0 flex-col overflow-hidden border-border border-l bg-background">
         <Card className="flex h-full flex-col gap-0 overflow-hidden rounded-none border-0 bg-transparent py-0 shadow-none">
           <CardHeader className="gap-1 border-border border-b px-4 py-4">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-sm tracking-tight">
-                Workspaces
+                Scenarios
               </h2>
               <span className="rounded-md bg-muted px-2 py-0.5 font-medium text-muted-foreground text-xs tabular-nums">
-                {Object.keys(scenarios).length}
+                {liveScenarios.length}
               </span>
             </div>
-            <p className="text-muted-foreground text-xs">Choose a workspace.</p>
+            <p className="text-muted-foreground text-xs">
+              Switch scenario, or fork a new one from a step.
+            </p>
           </CardHeader>
 
           {/* Tree: workspace → scenarios → nodes of the active scenario */}
@@ -213,7 +365,7 @@ export default function Canvas() {
 
             {/* Level 2: Scenarios */}
             <div className="ml-[15px] space-y-0.5 border-border/60 border-l">
-              {Object.values(scenarios).map((scenario) => {
+              {shownScenarios.map((scenario) => {
                 const isActive = scenario.id === activeScenarioId;
 
                 return (
@@ -245,7 +397,7 @@ export default function Canvas() {
                       </span>
                       {scenario.archived && (
                         <span className="text-muted-foreground text-xs">
-                          Archived
+                          Archived · read-only
                         </span>
                       )}
                       {isActive && !scenario.archived && (
@@ -264,81 +416,40 @@ export default function Canvas() {
                             key={node.id}
                           >
                             <span
-                              className="min-w-0 flex-1 truncate text-muted-foreground text-xs group-hover:text-foreground"
-                              title={String(node.data.label)}
+                              className={`min-w-0 flex-1 truncate text-muted-foreground text-xs group-hover:text-foreground ${
+                                node.data.inherited ? "italic opacity-70" : ""
+                              }`}
+                              title={
+                                node.data.inherited
+                                  ? `${node.data.label} (from parent scenario)`
+                                  : node.data.label
+                              }
                             >
                               {node.data.label}
                             </span>
-                            <Dialog>
-                              <Tooltip>
-                                <TooltipTrigger
-                                  delay={0}
-                                  render={
-                                    <DialogTrigger
-                                      render={
-                                        <Button size="icon" variant="ghost">
-                                          <GitBranch className="size-3.5" />
-                                        </Button>
-                                      }
-                                    />
-                                  }
-                                />
-                                <TooltipContent side="left">
-                                  Fork from here
-                                </TooltipContent>
-                              </Tooltip>
-
-                              <DialogContent>
-                                <DialogHeader>
-                                  <DialogTitle>Fork Node</DialogTitle>
-                                  <DialogDescription>
-                                    A new scenario would be created from this
-                                    node.
-                                  </DialogDescription>
-                                </DialogHeader>
-
-                                <form
-                                  onSubmit={(e) => {
-                                    e.preventDefault();
-
-                                    const formData = new FormData(
-                                      e.currentTarget,
-                                    );
-                                    const name = String(
-                                      formData.get("name") ?? "",
-                                    ).trim();
-
-                                    if (!name) {
-                                      return;
+                            <Tooltip>
+                              <TooltipTrigger
+                                delay={0}
+                                render={
+                                  <Button
+                                    aria-label={`Fork from ${node.data.label}`}
+                                    onClick={() =>
+                                      setForkTarget({
+                                        label: node.data.label,
+                                        nodeId: node.id,
+                                      })
                                     }
-
-                                    forkNode(node.id, name);
-                                  }}
-                                >
-                                  <FieldGroup className="mb-2">
-                                    <Field>
-                                      <Label htmlFor="name-1">Name</Label>
-                                      <Input
-                                        defaultValue="Product Catalog"
-                                        id="name-1"
-                                        name="name"
-                                      />
-                                    </Field>
-                                  </FieldGroup>
-
-                                  <DialogFooter>
-                                    <DialogClose
-                                      render={
-                                        <Button variant="outline">
-                                          Cancel
-                                        </Button>
-                                      }
-                                    />
-                                    <Button type="submit">Save changes</Button>
-                                  </DialogFooter>
-                                </form>
-                              </DialogContent>
-                            </Dialog>
+                                    size="icon"
+                                    variant="ghost"
+                                  >
+                                    <GitBranch className="size-3.5" />
+                                  </Button>
+                                }
+                              />
+                              <TooltipContent side="left">
+                                Fork from here
+                              </TooltipContent>
+                            </Tooltip>
                           </div>
                         ))}
 
@@ -353,76 +464,118 @@ export default function Canvas() {
                 );
               })}
             </div>
+
+            {archivedCount > 0 && (
+              <button
+                className="mt-1 ml-[15px] px-2 py-1 text-muted-foreground text-xs hover:text-foreground"
+                onClick={() => setShowArchived((v) => !v)}
+                type="button"
+              >
+                {showArchived ? "Hide" : "Show"} archived ({archivedCount})
+              </button>
+            )}
           </CardContent>
 
           {/* Endpoint library: pinned, scrolls on its own */}
           <CardFooter className="max-h-[45%] min-h-0 flex-col items-stretch gap-0 border-border border-t p-2">
             <div className="flex h-8 shrink-0 items-center justify-between px-2">
               <span className="font-medium text-foreground text-xs">
-                Available endpoints
+                Endpoints
               </span>
               <span className="text-muted-foreground text-xs tabular-nums">
-                {Object.keys(drafts).length}
+                {endpointList.length}
               </span>
             </div>
 
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-              {Object.entries(drafts).map(([key, record]) => (
-                <div
-                  className="group flex h-8 items-center gap-1 rounded-md pr-1 pl-2 transition-colors hover:bg-accent/50"
-                  key={key}
-                >
-                  <span
-                    className={`w-11 shrink-0 font-semibold text-[11px] leading-none ${
-                      METHOD_STYLE[record.draft.method] ?? "text-primary"
-                    }`}
+              {endpointList.map((endpoint) => {
+                const onCanvas = endpointsOnCanvas.has(endpoint.id);
+                return (
+                  <div
+                    className="group flex h-8 items-center gap-1 rounded-md pr-1 pl-2 transition-colors hover:bg-accent/50"
+                    key={endpoint.id}
                   >
-                    {record.draft.method}
-                  </span>
+                    <span
+                      className={`w-11 shrink-0 font-semibold text-[11px] leading-none ${
+                        METHOD_STYLE[endpoint.definition.method] ??
+                        "text-primary"
+                      }`}
+                    >
+                      {endpoint.definition.method}
+                    </span>
 
-                  <span
-                    className="min-w-0 flex-1 truncate text-muted-foreground text-xs group-hover:text-foreground"
-                    title={record.draft.url}
-                  >
-                    {record.draft.url}
-                  </span>
+                    <span
+                      className="min-w-0 flex-1 truncate text-muted-foreground text-xs group-hover:text-foreground"
+                      title={endpoint.definition.url}
+                    >
+                      {endpoint.name}
+                    </span>
 
-                  <Tooltip>
-                    <TooltipTrigger
-                      delay={0}
-                      render={
-                        <Button
-                          aria-label="Add endpoint to canvas"
-                          className="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-accent-foreground focus-visible:opacity-100 group-hover:opacity-100"
-                          onClick={() => addEndpoint(key, record.draft)}
-                          size="icon"
-                          variant="ghost"
-                        >
-                          <Plus className="size-3.5" />
-                        </Button>
-                      }
-                    />
-                    <TooltipContent side="left">
-                      <p>Add to canvas</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-              ))}
+                    {onCanvas ? (
+                      <span className="shrink-0 px-1 text-[11px] text-muted-foreground">
+                        On canvas
+                      </span>
+                    ) : (
+                      <Tooltip>
+                        <TooltipTrigger
+                          delay={0}
+                          render={
+                            <Button
+                              aria-label={`Add ${endpoint.name} to canvas`}
+                              className="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-accent-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                              disabled={readOnly}
+                              onClick={() => addEndpoint(endpoint)}
+                              size="icon"
+                              variant="ghost"
+                            >
+                              <Plus className="size-3.5" />
+                            </Button>
+                          }
+                        />
+                        <TooltipContent side="left">
+                          <p>
+                            {readOnly
+                              ? "Archived scenarios are read-only"
+                              : "Add to canvas"}
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                  </div>
+                );
+              })}
 
-              {Object.keys(drafts).length === 0 && (
+              {endpointList.length === 0 && (
                 <p className="px-2 py-4 text-center text-muted-foreground text-xs">
-                  No endpoints available.
+                  No saved endpoints yet. Save a request in the editor first.
                 </p>
               )}
             </div>
           </CardFooter>
         </Card>
       </aside>
+
+      <ForkDialog
+        defaultName={`Fork of ${activeScenario?.name ?? "scenario"}`}
+        onClose={() => setForkTarget(null)}
+        onFork={forkNode}
+        target={forkTarget}
+      />
+      <DeleteNodesDialog onAnswer={answerDelete} request={deleteRequest} />
     </div>
   );
 }
 
-function resolveLink(c: Connection) {
+function nodeLabel(
+  endpoints: Record<string, Endpoint>,
+  node: TimelineNode | undefined,
+  fallback: string,
+): string {
+  const name = node ? endpoints[node.endpointId]?.name.trim() : "";
+  return name || fallback;
+}
+
+function resolveLink(c: Connection | Edge) {
   const { source, target, sourceHandle, targetHandle } = c;
   if (source === target) return null;
   if (sourceHandle === "bottom" && targetHandle === "top")
