@@ -41,14 +41,14 @@ export function ShortcutsDialog() {
       onOpenChange={(next) => useCanvasUi.setState({ helpOpen: next })}
       open={open}
     >
-      <DialogContent>
+      <DialogContent className="min-w-[650px] max-w-3xl">
         <DialogHeader>
           <DialogTitle>Canvas shortcuts</DialogTitle>
           <DialogDescription>
             Steps run top to bottom: each one follows the step above it.
           </DialogDescription>
         </DialogHeader>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-y-2 text-sm">
           {rows.map(([keys, what]) => (
             <div className="contents" key={keys}>
               <dt>
@@ -56,7 +56,7 @@ export function ShortcutsDialog() {
                   {keys}
                 </kbd>
               </dt>
-              <dd className="text-muted-foreground">{what}</dd>
+              <dd className="text-right text-muted-foreground">{what}</dd>
             </div>
           ))}
         </dl>

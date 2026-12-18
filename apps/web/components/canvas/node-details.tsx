@@ -97,41 +97,49 @@ export function NodeDetails({
         )}
       </dl>
 
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        <Button onClick={() => actions.openInEditor(id)} size="sm">
-          <ExternalLink />
-          Open in editor
-        </Button>
-        {editable && (
-          <Button onClick={() => actions.send(id)} size="sm" variant="outline">
-            {sent ? <RotateCcw /> : <Play />}
-            {sent ? "Replay" : "Send"}
+      <div className="mt-3 flex flex-col-reverse gap-1.5">
+        <div className="flex justify-between">
+          <Button onClick={() => actions.openInEditor(id)} size="sm">
+            <ExternalLink />
+            Open in editor
           </Button>
-        )}
-        <Button onClick={() => actions.fork(id)} size="sm" variant="outline">
-          <GitBranch />
-          Fork
-        </Button>
-        {editable && !data.isHead && (
-          <Button
-            onClick={() => actions.setAsHead(id)}
-            size="sm"
-            variant="outline"
-          >
-            <Flag />
-            Set as latest
+          {node.deletable && (
+            <Button
+              aria-label="Delete step"
+              onClick={() => actions.remove(id)}
+              size="sm"
+              variant="ghost"
+            >
+              <Trash2 className="text-destructive" />
+            </Button>
+          )}
+        </div>
+        <div className="flex justify-between">
+          {editable && (
+            <Button
+              onClick={() => actions.send(id)}
+              size="sm"
+              variant="outline"
+            >
+              {sent ? <RotateCcw /> : <Play />}
+              {sent ? "Replay" : "Send"}
+            </Button>
+          )}
+          <Button onClick={() => actions.fork(id)} size="sm" variant="outline">
+            <GitBranch />
+            Fork
           </Button>
-        )}
-        {node.deletable && (
-          <Button
-            aria-label="Delete step"
-            onClick={() => actions.remove(id)}
-            size="sm"
-            variant="ghost"
-          >
-            <Trash2 className="text-destructive" />
-          </Button>
-        )}
+          {editable && !data.isHead && (
+            <Button
+              onClick={() => actions.setAsHead(id)}
+              size="sm"
+              variant="outline"
+            >
+              <Flag />
+              Set as latest
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

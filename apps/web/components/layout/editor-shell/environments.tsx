@@ -83,9 +83,9 @@ export function EnvironmentSwitcher() {
             {env.name}
           </SelectItem>
         ))}
-        <SelectSeparator />
-        <SelectItem className="text-xs" value={MANAGE}>
-          <SettingsIcon className="size-3" />
+        {/* <SelectSeparator /> */}
+        <SelectItem className="flex items-center text-xs" value={MANAGE}>
+          {/* <SettingsIcon className="size-3" /> */}
           Manage environments…
         </SelectItem>
       </SelectContent>

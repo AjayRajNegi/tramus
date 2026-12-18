@@ -74,7 +74,7 @@ export function EndpointLibrary({
           <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             aria-label="Filter endpoints"
-            className="h-7 pl-7 text-xs"
+            className="h-7 border-0 pl-7 text-xs focus-visible:border-0 focus-visible:ring-0"
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter endpoints"
             value={query}
