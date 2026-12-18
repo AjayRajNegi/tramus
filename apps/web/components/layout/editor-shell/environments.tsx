@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { PlusIcon, SettingsIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,6 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
