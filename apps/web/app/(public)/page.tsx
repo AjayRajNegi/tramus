@@ -4,11 +4,32 @@ import Image from "next/image";
 import Link from "next/link";
 import { CtaLink, TramusMark } from "@/components/landing/cta";
 import { HeroShowcase } from "@/components/landing/hero-showcase";
+import { SITE } from "@/lib/site";
 
-export const metadata: Metadata = {
-  description:
-    "Send API requests, inspect responses and map how they connect on a visual canvas. Runs in your browser: nothing to download.",
-  title: "Tramus: API testing in your browser",
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** Structured data, so search engines know this is a free web app. */
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  applicationCategory: "DeveloperApplication",
+  browserRequirements: "Requires a modern web browser with JavaScript",
+  description: SITE.description,
+  featureList: [
+    "Send HTTP requests from the browser",
+    "Environment variables",
+    "JSON, form, raw, file and multipart bodies",
+    "Visual canvas of request flows",
+    "Forkable scenarios",
+    "cURL and fetch code snippets",
+  ],
+  image: `${SITE.url}/opengraph-image.png`,
+  isAccessibleForFree: true,
+  name: SITE.name,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  operatingSystem: "Any",
+  sameAs: [SITE.repo],
+  url: SITE.url,
 };
 
 /** Serif headline face, loaded in the (public) layout. */
@@ -54,6 +75,13 @@ const FEATURES = [
 export default function Home() {
   return (
     <>
+      <script
+        // Static JSON-LD; "<" is escaped so it can never close the script tag.
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c"),
+        }}
+        type="application/ld+json"
+      />
       {/* Hero */}
       <section className="mx-auto flex max-w-6xl flex-col items-center px-6 pt-20 text-center sm:pt-28">
         <Link
@@ -184,6 +212,14 @@ export default function Home() {
             <Link className="hover:text-foreground" href="/canvas">
               Canvas
             </Link>
+            <a
+              className="hover:text-foreground"
+              href={SITE.repo}
+              rel="noopener"
+              target="_blank"
+            >
+              GitHub
+            </a>
           </nav>
         </div>
       </footer>

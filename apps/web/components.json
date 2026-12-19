@@ -10,7 +10,9 @@
   "iconLibrary": "lucide",
   "menuAccent": "subtle",
   "menuColor": "default",
-  "registries": {},
+  "registries": {
+    "@aceternity": "https://ui.aceternity.com/registry/{name}.json"
+  },
   "rsc": true,
   "rtl": false,
   "style": "base-nova",
