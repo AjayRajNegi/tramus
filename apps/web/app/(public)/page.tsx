@@ -2,12 +2,10 @@ import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import CompareDemo from "@/components/compare-drag-demo";
 import { CtaLink, TramusMark } from "@/components/landing/cta";
 import { HeroShowcase } from "@/components/landing/hero-showcase";
 import { SITE } from "@/lib/site";
 
-// Title, description and social cards come from the root layout's defaults.
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 /** Structured data, so search engines know this is a free web app. */
@@ -122,8 +120,6 @@ export default function Home() {
       <section className="mx-auto mt-16 max-w-6xl px-4 sm:mt-20 sm:px-6">
         <HeroShowcase />
       </section>
-
-      <CompareDemo />
 
       {/* Features */}
       <section className="mx-auto max-w-6xl px-6 py-24 sm:py-32">
