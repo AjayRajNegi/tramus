@@ -1,3 +1,11 @@
+import type { Metadata } from "next";
+export const metadata: Metadata = {
+  alternates: { canonical: "/editor" },
+  description:
+    "Build and send HTTP requests with headers, auth, variables and JSON, form or file bodies, then inspect the response. Free, in your browser.",
+  title: "Editor",
+};
+
 export default function EditorLayout({
   children,
 }: {

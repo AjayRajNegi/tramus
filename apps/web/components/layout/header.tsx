@@ -7,7 +7,6 @@ import { ModeToggle } from "@/components/layout/mode-toggle";
 const NAV = [
   { href: "/editor", label: "Editor" },
   { href: "/canvas", label: "Canvas" },
-  { href: "/w", label: "Workspaces" },
 ];
 
 export function Header() {
