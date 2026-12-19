@@ -1,4 +1,13 @@
+import { Instrument_Serif } from "next/font/google";
 import { Header } from "@/components/layout/header";
+
+/** Headline face for the public pages; the app itself stays mono. */
+const display = Instrument_Serif({
+  style: ["normal", "italic"],
+  subsets: ["latin"],
+  variable: "--font-display",
+  weight: "400",
+});
 
 export default function PublicLayout({
   children,
@@ -6,9 +15,11 @@ export default function PublicLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto min-h-screen min-w-full bg-background text-foreground">
+    <div
+      className={`${display.variable} min-h-screen bg-background text-foreground`}
+    >
       <Header />
-      <main className="mx-auto mt-[70px] max-w-7xl">{children}</main>
+      <main>{children}</main>
     </div>
   );
 }
