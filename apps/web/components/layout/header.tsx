@@ -1,21 +1,46 @@
 "use client";
 
 import Link from "next/link";
+import { CtaLink, TramusMark } from "@/components/landing/cta";
 import { ModeToggle } from "@/components/layout/mode-toggle";
+
+const NAV = [
+  { href: "/editor", label: "Editor" },
+  { href: "/canvas", label: "Canvas" },
+  { href: "/w", label: "Workspaces" },
+];
 
 export function Header() {
   return (
-    <nav className="fixed top-0 left-0 flex h-[70px] w-screen items-center justify-end gap-3 bg-background px-4 text-foreground">
-      <Link className="underline underline-offset-2" href="/editor">
-        Editor
-      </Link>
-      <Link className="underline underline-offset-2" href="/canvas">
-        Canvas
-      </Link>
-      <Link className="underline underline-offset-2" href="/w">
-        Workspace
-      </Link>
-      <ModeToggle />
-    </nav>
+    <header className="sticky top-0 z-40 bg-background/80 backdrop-blur">
+      <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-6">
+        <Link
+          className="flex items-center gap-2 font-mono text-sm uppercase tracking-[0.22em]"
+          href="/"
+        >
+          <TramusMark className="size-5" />
+          Tramus
+        </Link>
+
+        <div className="hidden items-center gap-8 font-mono text-xs uppercase tracking-[0.14em] md:flex">
+          {NAV.map((item) => (
+            <Link
+              className="text-muted-foreground transition-colors hover:text-foreground"
+              href={item.href}
+              key={item.href}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <ModeToggle />
+          <CtaLink className="h-9 px-4" href="/editor">
+            Open editor
+          </CtaLink>
+        </div>
+      </nav>
+    </header>
   );
 }

@@ -38,10 +38,9 @@ export const methodStyle = (method?: string) =>
  */
 export function withoutMethod(name: string, method?: string): string {
   if (!method) return name;
+  // Case-sensitive: "GET /users" is an auto-name, "Get users" is the user's.
   const prefix = `${method} `;
-  const rest = name.toUpperCase().startsWith(prefix)
-    ? name.slice(prefix.length).trim()
-    : "";
+  const rest = name.startsWith(prefix) ? name.slice(prefix.length).trim() : "";
   return rest || name;
 }
 
