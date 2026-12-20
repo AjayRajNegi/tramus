@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 import { SITE } from "@/lib/site";
 import ReactQueryProvider from "@/provider/QueryProvider";
 import { ThemeProvider } from "@/provider/theme-provider";
@@ -73,6 +74,7 @@ export default function RootLayout({
         >
           <ReactQueryProvider>{children}</ReactQueryProvider>
         </ThemeProvider>
+        <Analytics />
       </body>
     </html>
   );
