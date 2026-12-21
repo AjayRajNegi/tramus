@@ -49,6 +49,9 @@ export const metadata: Metadata = {
     description: SITE.description,
     title: `${SITE.name}: ${SITE.tagline}`,
   },
+  verification: {
+    google: "0rW7Ax8E_vRxhxKq9yzXBLNOBr5SccuoZLtcdx0tKJc",
+  },
 };
 
 export const viewport: Viewport = {
