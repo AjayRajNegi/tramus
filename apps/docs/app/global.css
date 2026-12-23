@@ -57,6 +57,8 @@
 
 html {
   scrollbar-gutter: stable;
+  /* Geist Mono runs wide: scale the whole rem-based UI down to a 14px base. */
+  font-size: 87.5%;
 }
 
 html > body[data-scroll-locked] {
