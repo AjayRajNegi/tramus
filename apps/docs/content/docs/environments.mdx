@@ -1,0 +1,32 @@
+---
+title: Environments and variables
+description: Reuse values across requests and switch between environments.
+---
+
+An **environment** is a named set of variables, such as _Local_, _Staging_ or
+_Production_. Pick the active environment from the dropdown in the editor; every
+request then uses that environment's values.
+
+## Using variables
+
+Wrap a variable name in double braces:
+
+```txt
+{{baseUrl}}/users/{{userId}}
+```
+
+Variables work in the URL, params, headers, auth fields and body. Names can
+contain letters, digits, `_`, `-` and `.`, and spaces inside the braces are
+ignored (`{{ token }}` works).
+
+If a variable isn't defined in the active environment, Tramus leaves the text
+as-is, so you can see what's missing.
+
+## Managing environments
+
+Open the **Environments** dialog to create, rename and delete environments and
+edit their variables. Variables can be switched off without deleting them. When
+two rows have the same name, the lower one wins.
+
+The same dialog holds the [workspace auth](/docs/authorization#workspace-auth)
+used by requests whose auth type is **Inherit**.

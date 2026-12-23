@@ -1,0 +1,48 @@
+---
+title: Building requests
+description: Method, URL, query params and headers.
+---
+
+Each open tab in the editor is one request. The request pane has four tabs:
+**Params**, **Headers**, **Auth** and **Body**.
+
+## Method and URL
+
+Tramus supports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and
+`OPTIONS`. The URL can contain [variables](/docs/environments) such as
+`{{baseUrl}}/users`.
+
+### Import from cURL
+
+Paste a `curl` command into the URL bar and Tramus converts it into a request,
+including its method, headers and body.
+
+## Params
+
+Query parameters are edited as key–value rows. Rows can be switched off
+without deleting them, and the same key can appear more than once (for example
+`tag=a&tag=b`).
+
+## Headers
+
+Headers work the same way as params. Start typing a header name to get
+suggestions for common headers. Duplicate keys are allowed, which is useful for
+headers like `Cookie`.
+
+<Callout type="warn">
+  Browsers do not let web pages set some headers, such as `Host`, `Origin` or
+  `Cookie`. Requests sent through the [browser extension](/docs/browser-extension)
+  avoid most of these limits.
+</Callout>
+
+## Code snippets
+
+Open the code snippet dialog from the URL bar to copy the current request as a
+`cURL` command or a JavaScript `fetch` call. Variables are resolved with the
+active environment's values.
+
+## Saving
+
+Unsaved changes are marked on the tab. Press <kbd>⌘</kbd> <kbd>S</kbd>
+(<kbd>Ctrl</kbd> <kbd>S</kbd>) to save the request as an endpoint. Endpoints
+can be renamed, duplicated, grouped into folders and deleted from the sidebar.

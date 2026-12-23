@@ -1,0 +1,36 @@
+---
+title: Responses
+description: Read the response body, headers, cookies and timing.
+---
+
+After you send a request, the response pane shows the status code, the total
+time and the size of the headers and body.
+
+## Body
+
+- **Pretty** formats JSON, XML and HTML so they are easy to read.
+- **Raw** shows the body exactly as it was received.
+- **Images** are rendered inline.
+
+Use the buttons above the body to copy it or save it to a file.
+
+<Callout>
+  Bodies larger than 10 MB are cut off, and requests time out after 30 seconds.
+</Callout>
+
+## Headers and cookies
+
+The **Headers** and **Cookies** tabs list everything the server sent back,
+with a count on each tab.
+
+## Timing
+
+The **Timing** tab breaks the request into phases such as DNS lookup, TCP
+connect and TLS handshake when the browser exposes them.
+Cross-origin servers only share those phases if they send a
+`Timing-Allow-Origin` header.
+
+## Layout
+
+Toggle the response pane between below the request and beside it from the
+response toolbar.

@@ -1,0 +1,28 @@
+---
+title: Authorization
+description: Bearer tokens, basic auth, API keys and workspace-wide auth.
+---
+
+Set how a request authenticates in its **Auth** tab.
+
+| Type    | What Tramus sends                                                        |
+| ------- | ------------------------------------------------------------------------ |
+| None    | No credentials                                                           |
+| Inherit | The workspace auth (see below)                                           |
+| Bearer  | `Authorization: Bearer <token>`                                          |
+| Basic   | `Authorization: Basic <base64(username:password)>`                       |
+| API key | A key and value, sent either as a header or as a query parameter        |
+
+Every field accepts [variables](/docs/environments), so a token can live in
+an environment instead of in each request: `{{token}}`.
+
+## Workspace auth
+
+To share one set of credentials across many requests, set the request's auth
+type to **Inherit**. Inherited requests use the **Workspace auth**, which you
+edit in the **Environments** dialog.
+
+<Callout type="warn">
+  If you also set an `Authorization` header by hand in the Headers tab, that
+  header wins and the Auth tab shows a warning.
+</Callout>

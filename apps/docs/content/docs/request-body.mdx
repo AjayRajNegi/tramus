@@ -1,0 +1,32 @@
+---
+title: Request body
+description: Send JSON, form, raw text, files and multipart data.
+---
+
+Choose a body type in the **Body** tab. Tramus sets the `Content-Type` header
+for you unless you set one yourself.
+
+| Type          | Sent as                             | Content-Type                          |
+| ------------- | ----------------------------------- | ------------------------------------- |
+| None          | No body                             | none                                  |
+| JSON          | Text from the JSON editor           | `application/json`                    |
+| Form          | URL-encoded key–value rows          | `application/x-www-form-urlencoded`   |
+| Form data     | Multipart fields and files          | `multipart/form-data` (with boundary) |
+| Raw           | Text, XML, HTML, JavaScript or GraphQL | Matches the language you pick      |
+| File          | A single file's bytes               | The file's type                       |
+
+<Callout>
+  `GET` and `HEAD` requests can't have a body, so Tramus doesn't send one for
+  them. The Body tab tells you when the body is being ignored.
+</Callout>
+
+## JSON
+
+The JSON editor highlights syntax and flags invalid JSON. Press
+<kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>F</kbd> to prettify the body.
+You can use [variables](/docs/environments) inside JSON strings.
+
+## Files
+
+For **File** and **Form data** bodies, drop a file onto the editor or pick one
+from your computer. Files stay in your browser.

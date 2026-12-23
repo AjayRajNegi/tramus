@@ -1,0 +1,10 @@
+<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" >
+  <rect fill="#0a0a0a" height="32" rx="7" width="32" />
+  <g transform="translate(4.5 4.5) scale(0.9583333333333334)">
+  <g fill="none" stroke="#fafafa" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" >
+    <path d="M12 7.5v3.5M12 11 6.5 16M12 11l5.5 5"/>
+    <rect height="5" rx="1.2" width="7" x="8.5" y="2.5" />
+    <rect height="5" rx="1.2" width="7" x="3" y="16.5" />
+    <rect fill="#fafafa" height="5" rx="1.2" width="7" x="14" y="16.5" />
+  </g></g>
+</svg>

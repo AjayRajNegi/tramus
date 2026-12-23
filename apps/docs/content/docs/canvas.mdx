@@ -1,0 +1,34 @@
+---
+title: Canvas
+description: See how your requests connect as a flow.
+---
+
+The canvas, at `/canvas`, shows the requests in the active
+[scenario](/docs/scenarios) as steps in a flow. Each step shows the result of
+its latest run: its status code and how long it took, or the error it hit.
+
+## Adding steps
+
+- Drag an endpoint from the library onto the canvas to add it there.
+- Drop it onto an existing step to make it follow that step.
+- Requests you send from the editor are added to the canvas automatically,
+  after the scenario's latest step. Each endpoint appears once per scenario:
+  sending it again updates its step instead of adding a copy.
+
+## Linking steps
+
+Drag from a step's bottom dot to another step's top dot to make one follow the
+other. Select a link and press <kbd>Delete</kbd> to remove it.
+
+## Working with steps
+
+- **Click** a step to see its details.
+- **Double-click** to open it in the editor.
+- **Right-click** for actions: send, fork, set as latest, or delete.
+
+Steps are laid out automatically. If you drag a step somewhere else, Tramus
+remembers its position. Reset the layout from the canvas toolbar to go back
+to the automatic layout.
+
+Press <kbd>?</kbd> on the canvas to see every shortcut, or see
+[Keyboard shortcuts](/docs/keyboard-shortcuts#canvas).

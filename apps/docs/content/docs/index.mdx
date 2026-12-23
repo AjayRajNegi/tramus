@@ -1,0 +1,37 @@
+---
+title: Introduction
+description: Tramus is an API testing tool that runs entirely in your browser.
+---
+
+Tramus lets you send HTTP requests, read the responses and map how requests
+connect on a visual canvas. There is nothing to download or install, and no
+account to create: open a tab and start testing.
+
+## Two ways to look at a request
+
+- **The editor** is where you build a request (method, URL, params, headers,
+  auth and body), send it and inspect the response.
+- **The canvas** shows every request you send as a step in a flow. Link steps
+  to show what follows what, send them from there, and fork a new scenario from
+  any step to try another path without losing the original.
+
+## Where your data lives
+
+Workspaces, endpoints, environments and canvas history are saved in your
+browser's local storage (IndexedDB). Nothing is uploaded to a Tramus server.
+Clearing your browser's site data for Tramus removes them.
+
+<Cards>
+  <Card title="Quickstart" href="/docs/quickstart">
+    Send your first request in under a minute.
+  </Card>
+  <Card title="Environments" href="/docs/environments">
+    Switch between local, staging and production with `{{variables}}`.
+  </Card>
+  <Card title="Canvas" href="/docs/canvas">
+    See the whole flow, not just one call.
+  </Card>
+  <Card title="Browser extension" href="/docs/browser-extension">
+    Call localhost and APIs that block browser requests.
+  </Card>
+</Cards>
