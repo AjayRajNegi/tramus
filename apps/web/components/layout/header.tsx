@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { CtaLink, TramusMark } from "@/components/landing/cta";
 import { ModeToggle } from "@/components/layout/mode-toggle";
+import { SITE } from "@/lib/site";
 
 const NAV = [
   { href: "/editor", label: "Editor" },
@@ -31,6 +32,12 @@ export function Header() {
               {item.label}
             </Link>
           ))}
+          <a
+            className="text-muted-foreground transition-colors hover:text-foreground"
+            href={SITE.docsUrl}
+          >
+            Docs
+          </a>
         </div>
 
         <div className="flex items-center gap-2">

@@ -1,0 +1,28 @@
+---
+title: Scenarios
+description: Fork a request flow to try another path without losing the original.
+---
+
+A **scenario** is one line of history on the canvas. Every workspace starts
+with a `main` scenario, and each endpoint you send gets a step in the active
+scenario.
+
+## Forking
+
+Fork from any step to start a new scenario from that point. The new scenario
+keeps the history up to that step, and requests you send from then on are
+added only to the fork. The original scenario stays as it was.
+
+Fork from a step's right-click menu on the canvas, or with the fork button in
+the editor to branch from the current request.
+
+## The latest step
+
+Each scenario has a latest step, and new requests follow it. To continue
+from an earlier step, right-click it and choose **Set as latest**.
+
+## Managing scenarios
+
+Switch, rename and archive scenarios from the scenario list in the sidebar;
+double-click a scenario to rename it.
+Archived scenarios are hidden but not deleted, and can be restored.

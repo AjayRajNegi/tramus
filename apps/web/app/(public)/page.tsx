@@ -212,6 +212,9 @@ export default function Home() {
             <Link className="hover:text-foreground" href="/canvas">
               Canvas
             </Link>
+            <a className="hover:text-foreground" href={SITE.docsUrl}>
+              Docs
+            </a>
             <a
               className="hover:text-foreground"
               href={SITE.repo}

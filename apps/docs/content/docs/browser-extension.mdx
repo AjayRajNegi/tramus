@@ -1,0 +1,61 @@
+---
+title: Browser extension
+description: Send requests to localhost and APIs that block browser requests.
+---
+
+Web pages can't call every URL. Browsers block requests that a server doesn't
+allow through CORS, requests to `localhost` and private networks from a public
+site, and some headers. The **Tramus Interceptor** extension sends requests
+for Tramus from the extension itself, so those limits don't apply.
+
+When the extension is installed, Tramus detects it and sends requests through
+it. Without it, Tramus sends requests directly from the page.
+
+<Callout title="Not in the stores yet">
+  The extension isn't on the Chrome Web Store or Firefox Add-ons yet. Until
+  then, you can build it from source and load it into your browser.
+</Callout>
+
+## Build and load it
+
+The extension lives in `apps/extension` in the
+[Tramus repository](https://github.com/AjayRajNegi/tramus).
+
+<Steps>
+<Step>
+
+### Build
+
+```bash
+bun install
+cd apps/extension
+bun run build          # Chrome and Edge
+bun run build:firefox  # Firefox
+```
+
+</Step>
+<Step>
+
+### Load it in your browser
+
+- **Chrome or Edge**: open `chrome://extensions`, turn on **Developer mode**,
+  choose **Load unpacked** and select `apps/extension/.output/chrome-mv3`.
+- **Firefox**: open `about:debugging#/runtime/this-firefox`, choose
+  **Load Temporary Add-on** and select any file in
+  `apps/extension/.output/firefox-mv2`.
+
+</Step>
+<Step>
+
+### Check the connection
+
+Reload Tramus. The extension status in the app shows **Connected** with the
+extension's version.
+
+</Step>
+</Steps>
+
+## Timing
+
+Requests sent through the extension don't record connection phases (DNS,
+connect, TLS) yet, so the Timing tab shows only the total time.

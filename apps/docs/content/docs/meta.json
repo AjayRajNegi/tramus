@@ -1,0 +1,21 @@
+{
+  "pages": [
+    "---Getting started---",
+    "index",
+    "quickstart",
+    "---Editor---",
+    "requests",
+    "request-body",
+    "authorization",
+    "responses",
+    "environments",
+    "---Canvas---",
+    "canvas",
+    "scenarios",
+    "---Reference---",
+    "workspaces",
+    "browser-extension",
+    "keyboard-shortcuts"
+  ],
+  "title": "Tramus"
+}
