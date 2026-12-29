@@ -13,7 +13,7 @@ export const SITE = {
   name: "Tramus",
   // Set NEXT_PUBLIC_DOCS_URL to the docs deployment's domain.
   url: trimSlash(
-    process.env.NEXT_PUBLIC_DOCS_URL ?? "https://tramus-docs.vercel.app",
+    process.env.NEXT_PUBLIC_DOCS_URL ?? "https://docs-tramus.vercel.app",
   ),
 } as const;
 
