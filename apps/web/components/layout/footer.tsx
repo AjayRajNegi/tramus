@@ -1,5 +1,6 @@
-import { PanelLeftIcon, PanelRightIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { PanelLeftIcon, PanelRightIcon, WorkflowIcon } from "lucide-react";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ModeToggle } from "./mode-toggle";
 
 export function Footer({
@@ -24,6 +25,13 @@ export function Footer({
       </div>
 
       <div className="flex items-center gap-3 pr-2">
+        <Link
+          className={buttonVariants({ size: "sm", variant: "ghost" })}
+          href="/canvas"
+        >
+          <WorkflowIcon />
+          Canvas
+        </Link>
         <p className="text-muted-foreground">tramus</p>
         <Button
           aria-label="Toggle right sidebar"
